@@ -1,0 +1,725 @@
+<title>Trench Radar</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=JetBrains+Mono:wght@400;600;800&display=swap">
+<style>
+/* Layout: a radar scope up top, then glass panels; one column on phones, two on wide screens. Deliberately dark-only (night-vision console). */
+:root {
+  --bg: #04050d;
+  --panel: rgba(13, 17, 36, 0.74);
+  --panel-2: rgba(22, 28, 58, 0.72);
+  --line: rgba(124, 140, 255, 0.16);
+  --text: #eef2ff;
+  --muted: #8790b6;
+  --cyan: #3cf0ff;
+  --mag: #ff3cac;
+  --lime: #b6ff3c;
+  --violet: #7b5cff;
+  --amber: #ffc94d;
+  --red: #ff3b5c;
+  --green: #34f5a1;
+  --holo: linear-gradient(115deg, #ff3cac, #7b5cff 30%, #3cf0ff 60%, #b6ff3c);
+  --display: 'Chakra Petch', 'Space Grotesk', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; color: var(--text); background: var(--bg);
+  font: 14px/1.45 var(--display); -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(70% 45% at 10% -5%, rgba(255, 60, 172, 0.18), transparent 70%),
+    radial-gradient(60% 45% at 100% 0%, rgba(60, 240, 255, 0.16), transparent 70%),
+    radial-gradient(80% 60% at 50% 110%, rgba(123, 92, 255, 0.22), transparent 70%),
+    linear-gradient(rgba(124, 140, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(124, 140, 255, 0.05) 1px, transparent 1px);
+  background-size: auto, auto, auto, 32px 32px, 32px 32px;
+  background-attachment: fixed;
+}
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+a { color: var(--cyan); }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.up { color: var(--green); }
+.down { color: var(--red); }
+
+.wrap {
+  max-width: 560px; margin: 0 auto; display: grid; gap: 12px;
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  padding-block: 10px 48px;
+}
+@media (min-width: 1060px) {
+  .wrap { max-width: 1200px; grid-template-columns: 1.05fr 1fr; align-items: start; }
+  .span2 { grid-column: 1 / -1; }
+}
+
+/* header */
+.top { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.logo { width: 38px; height: 38px; flex: none; filter: drop-shadow(0 0 10px rgba(60, 240, 255, 0.6)); }
+.brand { line-height: 1.05; }
+.brand b { display: block; font: 700 21px var(--display); letter-spacing: 0.12em; background: var(--holo); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.brand small { font: 600 10px var(--mono); letter-spacing: 0.16em; color: var(--muted); text-transform: uppercase; }
+.top-right { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.pill { font: 800 10px var(--mono); letter-spacing: 0.14em; padding: 5px 9px; border-radius: 999px; white-space: nowrap; text-transform: uppercase; }
+.pill.live { color: var(--green); background: rgba(52, 245, 161, 0.1); border: 1px solid rgba(52, 245, 161, 0.45); }
+.pill.sim { color: var(--amber); background: rgba(255, 201, 77, 0.1); border: 1px solid rgba(255, 201, 77, 0.45); }
+.status { display: flex; align-items: center; gap: 6px; font: 700 10px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
+.status i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.status.on { color: var(--cyan); }
+.status.on i { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); animation: blink 1.1s infinite; }
+@keyframes blink { 50% { opacity: 0.3; } }
+
+/* panels */
+.panel { position: relative; min-width: 0; padding: 14px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.panel.holo::before {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; background: var(--holo); background-size: 300% 300%; opacity: 0.8;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: holo 9s linear infinite;
+}
+@keyframes holo { to { background-position: 300% 0; } }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.head h2 { margin: 0; font: 700 12px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+
+/* radar + balance */
+.scope { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 520px) { .scope { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; } }
+#radar { width: 100%; aspect-ratio: 1; max-width: 100%; display: block; }
+.bal-label { font: 700 11px var(--mono); letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
+.bal { font: 700 44px/1 var(--display); letter-spacing: -0.01em; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+.bal .cents { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 700 12px var(--mono); padding: 4px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); }
+.chip.up { border-color: rgba(52, 245, 161, 0.45); }
+.chip.down { border-color: rgba(255, 59, 92, 0.45); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+.stat { padding: 9px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); min-width: 0; }
+.stat b { display: block; font: 800 18px var(--mono); }
+.stat span { font: 700 9px var(--mono); letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; }
+.stat.good b { color: var(--green); }
+.stat.bad b { color: var(--red); }
+
+/* controls */
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { min-height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 700; cursor: pointer; }
+.btn.go { flex: 1; border: 0; color: #04050d; background: var(--holo); background-size: 200% 100%; box-shadow: 0 8px 28px -10px var(--mag); font-family: var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+.seg { display: flex; padding: 3px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); }
+.seg button { border: 0; background: none; padding: 0 12px; min-height: 36px; border-radius: 11px; cursor: pointer; font: 700 12px var(--mono); color: var(--muted); }
+.seg button.on { background: rgba(60, 240, 255, 0.12); color: var(--text); box-shadow: 0 0 0 1px rgba(60, 240, 255, 0.4); }
+.note { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+
+/* feed */
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 560px; overflow-y: auto; }
+.row {
+  width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; cursor: pointer;
+  padding: 9px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); animation: drop 320ms ease-out;
+}
+.row:hover { border-color: rgba(60, 240, 255, 0.45); }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
+.ava { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font: 800 14px var(--display); color: #04050d; }
+.row .mid { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.row .nm { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.row .nm b { flex: 0 1 auto; min-width: 0; max-width: 62%; font: 700 15px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .nm em { flex: 1 1 auto; min-width: 0; font: 600 10px var(--mono); font-style: normal; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .meta { display: block; font: 500 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; max-width: 118px; min-width: 0; }
+.dots { display: flex; gap: 3px; margin-top: 4px; }
+.dots i { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
+.dots i.pass { background: var(--green); }
+.dots i.warn { background: var(--amber); }
+.dots i.fail { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.dots i.unknown { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+.verdict { font: 800 10px var(--mono); letter-spacing: 0.1em; padding: 4px 8px; border-radius: 8px; text-align: center; white-space: nowrap; }
+.v-pass { color: #04050d; background: var(--lime); }
+.v-caution { color: #04050d; background: var(--amber); }
+.v-fail { color: var(--red); border: 1px solid var(--red); }
+.v-bought { color: #04050d; background: var(--cyan); box-shadow: 0 0 14px -2px var(--cyan); }
+.v-wait { color: var(--muted); border: 1px solid var(--line); }
+.act { font: 500 10px/1.3 var(--mono); color: var(--muted); text-align: right; max-width: 118px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.empty { color: var(--muted); font: 500 12px var(--mono); padding: 10px 0; }
+
+/* positions */
+.positions { display: grid; gap: 8px; }
+.pos { padding: 12px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.pos.win { border-color: rgba(52, 245, 161, 0.5); box-shadow: 0 0 24px -14px var(--green); }
+.pos.lose { border-color: rgba(255, 59, 92, 0.45); }
+.pos h3 { margin: 0; font: 700 17px var(--display); }
+.pos .pct { font: 800 24px var(--mono); text-align: right; }
+.pos .sub { font: 500 11px var(--mono); color: var(--muted); }
+.pos canvas { grid-column: 1 / -1; width: 100%; height: 44px; display: block; }
+.closed { list-style: none; margin: 10px 0 0; padding: 0; font: 500 12px var(--mono); }
+.closed li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line); }
+
+/* scoreboard */
+.score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.honest { margin: 10px 0 0; font-size: 13px; line-height: 1.55; }
+
+/* strategy */
+.groups { display: grid; gap: 4px; }
+.glabel { font: 700 10px var(--mono); letter-spacing: 0.16em; color: var(--violet); text-transform: uppercase; margin-top: 10px; }
+.slider { display: grid; gap: 2px; margin-top: 6px; }
+.slider label { display: flex; justify-content: space-between; font: 600 12px var(--mono); }
+.slider input { width: 100%; accent-color: var(--mag); }
+.tog { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; cursor: pointer; background: var(--panel-2); border: 1px solid var(--line); font: 700 12px var(--mono); margin-top: 8px; }
+.tog i { width: 26px; height: 15px; border-radius: 999px; background: var(--line); position: relative; }
+.tog i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--muted); transition: transform 160ms; }
+.tog[aria-pressed="true"] i { background: rgba(255, 60, 172, 0.35); }
+.tog[aria-pressed="true"] i::after { transform: translateX(11px); background: var(--mag); }
+
+/* sheet */
+.sheet-bg { position: fixed; inset: 0; z-index: 70; background: rgba(2, 3, 9, 0.72); backdrop-filter: blur(5px); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: min(580px, 100%); max-height: 90vh; overflow-y: auto; border-radius: 24px 24px 0 0; background: linear-gradient(180deg, #11163a, #070916); border: 1px solid var(--line); border-bottom: 0; padding: 10px 18px calc(22px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; animation: rise 240ms ease-out; }
+@keyframes rise { from { transform: translateY(30px); opacity: 0; } }
+.grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto; }
+.sheet h3 { margin: 0; display: flex; align-items: center; gap: 10px; font: 700 22px var(--display); }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.checks li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 9px 10px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+.checks li .ic { font-weight: 800; }
+.checks li.pass .ic { color: var(--green); }
+.checks li.warn .ic { color: var(--amber); }
+.checks li.fail .ic { color: var(--red); }
+.checks li.unknown .ic { color: var(--muted); }
+.checks li small { display: block; color: var(--muted); font: 500 11px var(--mono); }
+.links { display: flex; flex-wrap: wrap; gap: 8px; font: 600 12px var(--mono); }
+.links a { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; }
+
+.toast { position: fixed; z-index: 80; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 11px 16px; border-radius: 999px; font: 700 13px var(--mono); white-space: nowrap; max-width: calc(100% - 28px); overflow: hidden; text-overflow: ellipsis; background: #10153a; border: 1px solid var(--line); box-shadow: 0 12px 32px -10px #000; animation: up 240ms ease-out; }
+.toast.good { color: var(--green); border-color: var(--green); }
+.toast.bad { color: var(--red); border-color: var(--red); }
+.toast.info { color: var(--cyan); border-color: var(--cyan); }
+@keyframes up { from { opacity: 0; transform: translate(-50%, 10px); } }
+.foot { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.foot strong { color: var(--text); }
+@media (max-width: 380px) { .bal { font-size: 36px; } .stats, .score { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .panel.holo::before, .status.on i, .row, .sheet, .toast { animation: none; } }
+</style>
+
+<div class="wrap">
+  <header class="top span2">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3cac"/><stop offset=".5" stop-color="#3cf0ff"/><stop offset="1" stop-color="#b6ff3c"/></linearGradient></defs>
+      <circle cx="20" cy="20" r="17" fill="none" stroke="url(#lg)" stroke-width="2"/>
+      <circle cx="20" cy="20" r="10" fill="none" stroke="url(#lg)" stroke-width="1.2" opacity=".7"/>
+      <path d="M20 20 L20 3 A17 17 0 0 1 35 13 Z" fill="url(#lg)" opacity=".55"/>
+      <circle cx="27" cy="12" r="2.2" fill="#b6ff3c"/>
+    </svg>
+    <div class="brand"><b>TRENCH RADAR</b><small>solana new pairs · paper</small></div>
+    <div class="top-right">
+      <span class="pill" id="mode-pill">—</span>
+      <span class="status" id="status"><i></i><span>IDLE</span></span>
+    </div>
+  </header>
+
+  <section class="panel holo span2" aria-label="Radar and paper balance">
+    <div class="scope">
+      <canvas id="radar" aria-label="Radar of new tokens: center is newest, color is the rug-sweep verdict"></canvas>
+      <div>
+        <div class="bal-label">Paper balance</div>
+        <div class="bal" id="bal">$1,000<span class="cents">.00</span></div>
+        <div class="chips"><span class="chip" id="pnl">+$0.00</span><span class="chip" id="ret">+0.0%</span><span class="chip" id="mode-chip">paper</span></div>
+        <div class="stats">
+          <div class="stat"><b id="s-open">0</b><span>Open</span></div>
+          <div class="stat"><b id="s-closed">0</b><span>Closed</span></div>
+          <div class="stat"><b id="s-win">0%</b><span>Win rate</span></div>
+          <div class="stat good"><b id="s-dodged">0</b><span>Rugs dodged</span></div>
+          <div class="stat bad"><b id="s-missed">0</b><span>Runners missed</span></div>
+          <div class="stat bad"><b id="s-rugged">0</b><span>Bought → rugged</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ctrl" style="margin-top:14px">
+      <button class="btn go" id="go">▶ Start scanning</button>
+      <div class="seg" role="group" aria-label="Data mode">
+        <button data-mode="live" aria-pressed="false">Live data</button>
+        <button data-mode="practice" aria-pressed="false">Practice</button>
+      </div>
+      <button class="btn" id="reset" title="Reset the paper account">↺</button>
+    </div>
+    <p class="note" id="mode-note"></p>
+  </section>
+
+  <section class="panel" aria-label="Trench feed">
+    <div class="head"><h2>Trench feed</h2><span class="mono muted" style="font-size:11px" id="feed-count">0 tokens</span></div>
+    <ul class="feed" id="feed"><li class="empty">Press Start scanning.</li></ul>
+  </section>
+
+  <section class="panel" aria-label="Positions">
+    <div class="head"><h2>Positions</h2><span class="mono muted" style="font-size:11px" id="pos-count"></span></div>
+    <div class="positions" id="positions"><p class="empty">No open positions.</p></div>
+    <ul class="closed" id="closed"></ul>
+  </section>
+
+  <section class="panel" aria-label="Rug sweep scoreboard">
+    <div class="head"><h2>Rug sweep scoreboard</h2></div>
+    <div class="score" id="score"></div>
+    <p class="honest" id="honest"></p>
+  </section>
+
+  <section class="panel" aria-label="Strategy">
+    <div class="head"><h2>Strategy</h2><button class="btn" id="defaults" style="min-height:32px;font-size:12px">Defaults</button></div>
+    <div class="groups" id="strategy"></div>
+  </section>
+
+  <footer class="foot span2">
+    <p><strong>Paper trading only.</strong> No wallet is connected and nothing is ever bought or sold. Live data comes from GeckoTerminal (new pools, prices, buy/sell counts, mint and freeze status, trust score) and RugCheck.xyz (risk report and top holders, when it has one). Practice mode is a simulated trench with made-up tokens.</p>
+    <p>A rug sweep lowers some risks; it can’t see everything. Dev wallets split across many addresses, bundled snipers, coordinated dumps and honeypot tricks often pass basic checks. Paper fills include a 1% fee each way and slippage that grows with trade size against pool liquidity; real fills in the trenches are often worse. Public APIs are rate-limited, so prices update about every 30 seconds and fast rugs can happen between looks.</p>
+  </footer>
+</div>
+<div id="sheet-root"></div>
+
+<script>
+/*ENGINE*/
+</script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const money = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const signed = (n) => (n >= 0 ? '+' : '−') + money(Math.abs(n));
+  const pct = (n, d = 1) => (n >= 0 ? '+' : '−') + Math.abs(n * 100).toFixed(d) + '%';
+  const fmtP = (p) => {
+    if (p == null) return '—';
+    if (p >= 1) return '$' + p.toFixed(3);
+    if (p >= 0.001) return '$' + p.toPrecision(3);
+    const z = Math.floor(-Math.log10(p)) - 1;
+    return '$0.0' + String(z).split('').map((d) => '₀₁₂₃₄₅₆₇₈₉'[d]).join('') + Math.round(p * 10 ** (z + 4)).toString().slice(0, 3);
+  };
+  const compact = (n) => (n == null ? '—' : '$' + Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n));
+  const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  const dexName = (d) => ({ 'pump-fun': 'pump.fun', 'meteora-damm-v2': 'meteora', 'raydium-launchlab': 'launchlab' })[d] || String(d).split('-')[0];
+  const hue = (s) => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 360; };
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('trench.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('trench.' + k, JSON.stringify(v)); } catch { /* storage blocked */ } },
+  };
+
+  // ---------------- state ----------------
+  let mode = store.get('mode', null);
+  let cfg = { ...TRENCH_DEFAULTS, ...store.get('cfg', {}) };
+  let acct;
+  let running = false, timer = null, lastScan = 0, sheetMint = null;
+  const feed = new Map(); // mint -> { t, sweep, facts, state, reason, seenMs }
+  const factsCache = new Map();
+  let sim = null, simNow = Date.now();
+
+  function loadAcct() {
+    acct = store.get('acct.' + mode, null) || { balance: cfg.startBalance, open: [], closed: [], watches: [] };
+  }
+  function saveAcct() { store.set('acct.' + mode, acct); }
+  const now = () => (mode === 'practice' ? simNow : Date.now());
+
+  // ---------------- live data (GeckoTerminal + RugCheck), rate-limited ----------------
+  const GT = 'https://api.geckoterminal.com/api/v2';
+  let calls = [];
+  async function getJSON(url, opts) {
+    // stay under ~25 GeckoTerminal calls per minute
+    if (url.startsWith(GT)) {
+      const t = Date.now();
+      calls = calls.filter((x) => t - x < 60000);
+      if (calls.length >= 25) throw new Error('rate');
+      calls.push(t);
+    }
+    const r = await fetch(url, { ...(opts || {}), signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  async function liveFacts(t) {
+    if (factsCache.has(t.mint)) return factsCache.get(t.mint);
+    const f = { mintAuthority: null, freezeAuthority: null, top10: null, rugScore: null, rugRisks: null, gtScore: null };
+    try {
+      const info = (await getJSON(`${GT}/networks/solana/tokens/${t.mint}/info`)).data.attributes;
+      const yn = (v) => (v === 'no' ? false : v === 'yes' ? true : v ? true : v === null ? null : null);
+      f.mintAuthority = yn(info.mint_authority);
+      f.freezeAuthority = yn(info.freeze_authority);
+      f.gtScore = typeof info.gt_score === 'number' ? info.gt_score : null;
+      const dist = info.holders && info.holders.distribution_percentage;
+      if (dist && dist.top_10 != null) f.top10 = Number(dist.top_10) / 100;
+    } catch { /* leave unknown */ }
+    try {
+      const rc = await getJSON(`https://api.rugcheck.xyz/v1/tokens/${t.mint}/report`);
+      f.rugScore = typeof rc.score_normalised === 'number' ? rc.score_normalised : null;
+      f.rugRisks = Array.isArray(rc.risks) ? rc.risks.map((x) => ({ name: x.name, level: x.level })) : null;
+      if (f.mintAuthority == null && 'mintAuthority' in rc) f.mintAuthority = !!rc.mintAuthority;
+      if (f.freezeAuthority == null && 'freezeAuthority' in rc) f.freezeAuthority = !!rc.freezeAuthority;
+      const known = new Set(Object.keys(rc.knownAccounts || {}));
+      const holders = (rc.topHolders || []).filter((h) => !known.has(h.owner) && !known.has(h.address));
+      if (holders.length) f.top10 = holders.slice(0, 10).reduce((s, h) => s + (h.pct || 0), 0) / 100;
+    } catch { /* no report yet */ }
+    factsCache.set(t.mint, f);
+    return f;
+  }
+  async function liveScan() {
+    const d = await getJSON(`${GT}/networks/solana/new_pools?include=base_token,dex&page=1`);
+    const tokens = d.data.map((p) => parsePool(p, Date.now())).filter((t) => t.mint && t.price);
+    const fresh = [];
+    for (const t of tokens) {
+      const old = feed.get(t.mint);
+      if (old) old.t = t;
+      else fresh.push(t);
+    }
+    for (const t of tokens) if (!feed.has(t.mint)) feed.set(t.mint, { t, sweep: null, facts: null, state: 'new', reason: 'scanning…', seenMs: Date.now() });
+    render(); // show new tokens right away
+    // rug-sweep lookups run in the background, in parallel, for tokens that could plausibly be bought
+    const candidates = [...feed.values()]
+      .filter((e) => (e.state === 'new' || e.state === 'waiting') && !e.facts && !e.pending)
+      .filter((e) => e.t.ageMin <= cfg.maxAgeMin && (e.t.liq || 0) >= cfg.minLiqUsd * 0.5)
+      .slice(0, 5);
+    for (const e of candidates) {
+      e.pending = true;
+      e.reason = 'rug sweep running…';
+      liveFacts(e.t).then((f) => { e.facts = f; e.pending = false; decide(); saveAcct(); render(); });
+    }
+    await livePrices();
+    return fresh.length;
+  }
+  async function livePrices() {
+    const pools = [...new Set([...acct.open.map((p) => p.pool), ...acct.watches.filter((w) => !w.outcome).map((w) => w.pool)])].slice(0, 30);
+    if (!pools.length) return;
+    const d = await getJSON(`${GT}/networks/solana/pools/multi/${pools.join(',')}`);
+    const byPool = new Map(d.data.map((p) => [p.attributes.address, p.attributes]));
+    for (const p of acct.open) {
+      const a = byPool.get(p.pool);
+      if (a) applyPrice(p.mint, Number(a.base_token_price_usd), Number(a.reserve_in_usd));
+    }
+    for (const w of acct.watches) {
+      const a = byPool.get(w.pool);
+      if (a && !w.outcome) updateWatch(w, Number(a.base_token_price_usd), Date.now(), cfg);
+    }
+  }
+
+  // ---------------- practice data ----------------
+  function practiceScan() {
+    simNow += 60000; // one simulated minute per tick
+    practiceStep(sim, simNow);
+    for (const k of sim.tokens) {
+      const t = practiceToken(k, simNow);
+      const e = feed.get(t.mint);
+      if (e) e.t = t; else feed.set(t.mint, { t, sweep: null, facts: k.facts, state: 'new', reason: 'scanning…', seenMs: simNow });
+      if (e) e.facts = k.facts;
+      applyPrice(t.mint, t.price, t.liq);
+      for (const w of acct.watches) if (w.mint === t.mint && !w.outcome) updateWatch(w, t.price, simNow, cfg);
+    }
+  }
+
+  // ---------------- decisions ----------------
+  function applyPrice(mint, price, liq) {
+    for (const p of acct.open) {
+      if (p.mint !== mint) continue;
+      const was = p.status;
+      updatePosition(p, price, liq, now(), cfg);
+      if (was === 'open' && p.status === 'closed') closePos(p);
+    }
+  }
+  function closePos(p) {
+    acct.balance += p.realized;
+    acct.open = acct.open.filter((x) => x !== p);
+    acct.closed.unshift(p);
+    acct.closed = acct.closed.slice(0, 200);
+    const pnl = p.realized - p.cost;
+    toast(`${p.reason === 'rugged' ? '💀' : pnl >= 0 ? '✅' : '✂️'} $${p.symbol} ${p.reason} ${signed(pnl)}`, pnl >= 0 ? 'good' : 'bad');
+    const e = feed.get(p.mint);
+    if (e) { e.state = 'done'; e.reason = `${p.reason} ${signed(pnl)}`; }
+  }
+  function decide() {
+    const symbols = {};
+    for (const e of feed.values()) symbols[e.t.symbol] = (symbols[e.t.symbol] || 0) + 1;
+    for (const e of feed.values()) {
+      if (e.state !== 'new' && e.state !== 'waiting') continue;
+      if (!e.facts && mode === 'live') {
+        if (e.t.ageMin > cfg.maxAgeMin || (e.t.liq || 0) < cfg.minLiqUsd * 0.5) {
+          e.sweep = sweep(e.t, {}, cfg);
+          e.state = 'rejected';
+          e.reason = e.t.ageMin > cfg.maxAgeMin ? 'too old for an early entry' : 'liquidity too thin to bother';
+          continue;
+        }
+        if (!e.pending) e.reason = 'queued for rug sweep';
+        continue;
+      }
+      e.sweep = sweep(e.t, { ...(e.facts || {}), copycats: symbols[e.t.symbol] - 1 }, cfg);
+      const d = entryDecision(e.t, e.sweep, cfg);
+      if (d.buy) {
+        if (acct.open.length >= cfg.maxOpen) { e.state = 'waiting'; e.reason = 'max open positions'; continue; }
+        if (acct.balance < cfg.buyUsd) { e.state = 'waiting'; e.reason = 'not enough paper balance'; continue; }
+        const pos = openPosition(e.t, cfg.buyUsd, now(), cfg);
+        acct.balance -= cfg.buyUsd;
+        acct.open.push(pos);
+        e.state = 'bought';
+        e.reason = `paper-bought ${money(cfg.buyUsd)}`;
+        toast(`⚡ Paper-bought $${e.t.symbol} · ${e.t.ageMin.toFixed(0)} min old`, 'info');
+      } else if (d.reason.startsWith('rug sweep') && e.sweep.verdict === 'fail') {
+        e.state = 'rejected';
+        e.reason = d.reason;
+        acct.watches.unshift(watchToken(e.t, d.reason, now()));
+      } else if (e.t.ageMin > cfg.maxAgeMin) {
+        e.state = 'rejected';
+        e.reason = 'never met entry rules';
+        acct.watches.unshift(watchToken(e.t, 'skipped: ' + d.reason, now()));
+      } else {
+        e.state = 'waiting';
+        e.reason = d.reason;
+      }
+    }
+    acct.watches = acct.watches.slice(0, 300);
+    // forget old feed entries
+    for (const [m, e] of feed) if (now() - e.t.createdMs > 3 * 3600000 && e.state !== 'bought') feed.delete(m);
+  }
+
+  // ---------------- loop ----------------
+  async function tick() {
+    try {
+      if (mode === 'practice') practiceScan();
+      else await liveScan();
+      decide();
+      lastScan = Date.now();
+      saveAcct();
+    } catch (e) {
+      if (mode === 'live') setNote('Live data unreachable from this page (' + (e.message || 'error') + '). Switch to Practice, or open Trench Radar from your own site.', true);
+    }
+    render();
+  }
+  function start() {
+    running = true;
+    clearInterval(timer);
+    tick();
+    timer = setInterval(tick, mode === 'practice' ? 1500 : 30000);
+    render();
+  }
+  function stop() {
+    running = false;
+    clearInterval(timer);
+    render();
+  }
+  function setMode(m) {
+    running = false;
+    clearInterval(timer);
+    mode = m;
+    store.set('mode', m);
+    feed.clear();
+    loadAcct();
+    if (m === 'practice') { sim = createPractice(Math.floor(Math.random() * 1e9)); simNow = Date.now(); }
+    setNote(m === 'live'
+      ? 'Live data: real new Solana pools from GeckoTerminal, checked every 30 seconds. Trades are paper only.'
+      : 'Practice: a simulated trench, one minute per tick. Made-up tokens, made-up prices.');
+    render();
+  }
+  function setNote(text, warn) { $('mode-note').textContent = text; $('mode-note').style.color = warn ? css('--amber') : ''; }
+
+  // ---------------- rendering ----------------
+  function render() {
+    const open = acct.open.reduce((s, p) => s + markToMarket(p, cfg), 0);
+    const equity = acct.balance + open;
+    const start0 = cfg.startBalance;
+    const [w, c] = money(equity).split('.');
+    $('bal').innerHTML = `${w}<span class="cents">.${c}</span>`;
+    $('pnl').textContent = signed(equity - start0);
+    $('pnl').className = 'chip ' + (equity >= start0 ? 'up' : 'down');
+    $('ret').textContent = pct(equity / start0 - 1);
+    $('ret').className = 'chip ' + (equity >= start0 ? 'up' : 'down');
+    const sb = scoreboard(acct.closed, acct.watches);
+    $('s-open').textContent = acct.open.length;
+    $('s-closed').textContent = sb.trades;
+    $('s-win').textContent = sb.trades ? Math.round((sb.wins / sb.trades) * 100) + '%' : '0%';
+    $('s-dodged').textContent = sb.rugsDodged;
+    $('s-missed').textContent = sb.runnersMissedBySweep;
+    $('s-rugged').textContent = sb.boughtThenRugged;
+    const live = mode === 'live';
+    $('mode-pill').textContent = live ? 'LIVE DATA · PAPER' : 'PRACTICE · SIMULATED';
+    $('mode-pill').className = 'pill ' + (live ? 'live' : 'sim');
+    $('mode-chip').textContent = live ? 'real tokens · paper money' : 'simulated tokens';
+    document.querySelectorAll('[data-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.mode === mode); b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); });
+    $('status').className = 'status' + (running ? ' on' : '');
+    $('status').lastElementChild.textContent = running ? `SCANNING · ${Math.max(0, Math.round((Date.now() - lastScan) / 1000))}s` : 'PAUSED';
+    $('go').textContent = running ? '❚❚ Pause' : '▶ Start scanning';
+    renderFeed();
+    renderPositions();
+    renderScore(sb);
+    if (sheetMint) renderSheet();
+  }
+
+  const VERDICT = { pass: ['PASS', 'v-pass'], caution: ['CAUTION', 'v-caution'], fail: ['RUG RISK', 'v-fail'] };
+  function badge(e) {
+    if (e.state === 'bought') return ['BOUGHT', 'v-bought'];
+    if (e.state === 'done') return ['CLOSED', 'v-wait'];
+    if (e.state === 'rejected' && !String(e.reason).startsWith('rug sweep')) return ['SKIP', 'v-wait'];
+    if (e.sweep) return VERDICT[e.sweep.verdict];
+    return ['SCAN', 'v-wait'];
+  }
+  function renderFeed() {
+    const list = [...feed.values()].sort((a, b) => b.t.createdMs - a.t.createdMs).slice(0, 40);
+    $('feed-count').textContent = `${feed.size} tokens`;
+    if (!list.length) { $('feed').innerHTML = `<li class="empty">${running ? 'Scanning the trenches…' : 'Press Start scanning.'}</li>`; return; }
+    $('feed').innerHTML = list.map((e) => {
+      const t = e.t;
+      const [label, cls] = badge(e);
+      const dots = e.sweep ? e.sweep.checks.map((c) => `<i class="${c.status}" title="${c.label}: ${c.status}"></i>`).join('') : '';
+      return `<li><button class="row" data-mint="${t.mint}" aria-label="$${esc(t.symbol)}: open rug sweep">
+        <span class="ava" style="background:hsl(${hue(t.mint)} 90% 65%)">${esc(t.symbol.slice(0, 1))}</span>
+        <span class="mid"><span class="nm"><b>$${esc(t.symbol)}</b><em>${dexName(t.dex)} · ${t.ageMin < 1 ? '<1' : t.ageMin.toFixed(0)}m</em></span>
+          <span class="meta">${fmtP(t.price)} · liq ${compact(t.liq)} · ${t.buys5m}/${t.sells5m} b/s · <span class="${t.chg5m >= 0 ? 'up' : 'down'}">${pct(t.chg5m, 0)}</span></span>
+          <span class="dots">${dots}</span></span>
+        <span class="side"><span class="verdict ${cls}">${label}</span><span class="act">${esc(e.reason)}</span></span>
+      </button></li>`;
+    }).join('');
+    document.querySelectorAll('[data-mint]').forEach((b) => (b.onclick = () => { sheetMint = b.dataset.mint; renderSheet(); }));
+  }
+  function spark(cv, pts, col) {
+    const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    cv.width = r.width * dpr; cv.height = r.height * dpr;
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (pts.length < 2) return;
+    const lo = Math.min(...pts), hi = Math.max(...pts), sp = hi - lo || hi || 1;
+    ctx.beginPath();
+    pts.forEach((v, i) => { const x = (i / (pts.length - 1)) * r.width, y = 3 + (1 - (v - lo) / sp) * (r.height - 6); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.stroke();
+  }
+  function renderPositions() {
+    $('pos-count').textContent = `${acct.open.length} open · ${acct.closed.length} closed`;
+    if (!acct.open.length) $('positions').innerHTML = '<p class="empty">No open positions. The radar buys only early tokens that pass the sweep and show momentum.</p>';
+    else {
+      $('positions').innerHTML = acct.open.map((p, i) => {
+        const val = markToMarket(p, cfg), ch = val / p.cost - 1;
+        return `<div class="pos ${ch >= 0 ? 'win' : 'lose'}"><div><h3>$${esc(p.symbol)}</h3><div class="sub">in ${money(p.cost)} @ ${fmtP(p.entry)} · now ${fmtP(p.last)}</div><div class="sub">${p.tp1Done ? 'TP1 taken · trailing' : `TP1 ${fmtP(p.entry * (1 + cfg.tp1))} · stop ${fmtP(p.stop)}`}</div></div>
+          <div class="pct ${ch >= 0 ? 'up' : 'down'}">${pct(ch, 0)}<div class="sub" style="text-align:right">${money(val)}</div></div><canvas data-spark="${i}"></canvas></div>`;
+      }).join('');
+      acct.open.forEach((p, i) => { const cv = document.querySelector(`[data-spark="${i}"]`); if (cv) spark(cv, p.history.map((h) => h[1]), markToMarket(p, cfg) >= p.cost ? css('--green') : css('--red')); });
+    }
+    $('closed').innerHTML = acct.closed.slice(0, 10).map((p) => { const pnl = p.realized - p.cost; return `<li><span>${p.reason === 'rugged' ? '💀 ' : ''}$${esc(p.symbol)}</span><span class="muted">${p.reason}</span><span class="${pnl >= 0 ? 'up' : 'down'}">${signed(pnl)}</span></li>`; }).join('');
+  }
+  function renderScore(sb) {
+    const cell = (v, label, cls = '') => `<div class="stat ${cls}"><b>${v}</b><span>${label}</span></div>`;
+    $('score').innerHTML = cell(signed(sb.pnl), 'Total P&L', sb.pnl >= 0 ? 'good' : 'bad') + cell(signed(sb.avg), 'Avg per trade', sb.avg >= 0 ? 'good' : 'bad')
+      + cell(sb.trades ? Math.round((sb.wins / sb.trades) * 100) + '%' : '—', 'Win rate')
+      + cell(sb.rugsDodged, 'Rugs dodged', 'good') + cell(sb.runnersMissedBySweep, 'Runners missed', 'bad') + cell(sb.boughtThenRugged, 'Bought → rugged', 'bad');
+    const watching = acct.watches.filter((w) => !w.outcome).length;
+    $('honest').innerHTML = `The radar keeps watching every token its sweep rejected for ${cfg.watchMin} minutes. <b>Rugs dodged</b> counts rejected tokens that then crashed 80%+; <b>runners missed</b> counts rejected tokens that doubled. A sweep that dodges few rugs but misses many runners is too strict; many <b>bought → rugged</b> means it's too loose. ${watching ? `${watching} rejected tokens still being watched.` : ''}`;
+  }
+  function renderSheet() {
+    const e = feed.get(sheetMint);
+    if (!e) { closeSheet(); return; }
+    const t = e.t, sw = e.sweep;
+    const ic = { pass: '✓', warn: '!', fail: '✕', unknown: '?' };
+    const w = acct.watches.find((x) => x.mint === t.mint);
+    $('sheet-root').innerHTML = `<div class="sheet-bg" id="sheet-bg"><section class="sheet" role="dialog" aria-modal="true" aria-label="Rug sweep for $${esc(t.symbol)}">
+      <span class="grab" aria-hidden="true"></span>
+      <h3><span class="ava" style="background:hsl(${hue(t.mint)} 90% 65%)">${esc(t.symbol.slice(0, 1))}</span>$${esc(t.symbol)}<span class="pill ${mode === 'live' ? 'live' : 'sim'}" style="margin-left:auto">${mode === 'live' ? 'REAL TOKEN' : 'SIMULATED'}</span></h3>
+      <div class="mono muted" style="font-size:12px">${dexName(t.dex)} · ${t.ageMin.toFixed(1)} min old · ${fmtP(t.price)} · liq ${compact(t.liq)} · valuation ${compact(t.fdv)} · 5m ${t.buys5m} buys / ${t.sells5m} sells, ${t.buyers5m} buyers</div>
+      <div><span class="verdict ${badge(e)[1]}">${badge(e)[0]}</span> <span class="muted" style="font-size:13px">${esc(e.reason)}</span></div>
+      <ul class="checks">${sw ? sw.checks.map((c) => `<li class="${c.status}"><span class="ic">${ic[c.status]}</span><span>${c.label}<small>${c.detail}</small></span></li>`).join('') : '<li class="unknown"><span class="ic">?</span><span>Sweep not run yet<small>Waiting for data</small></span></li>'}</ul>
+      ${w ? `<p class="honest" style="margin:0">Watching since rejection: low ${pct(w.min / w.ref - 1, 0)}, high ${pct(w.max / w.ref - 1, 0)}${w.outcome ? ` · outcome: <b>${w.outcome}</b>` : ''}.</p>` : ''}
+      ${mode === 'live' ? `<div class="links"><a href="https://www.geckoterminal.com/solana/pools/${t.pool}" target="_blank" rel="noopener noreferrer">GeckoTerminal ↗</a><a href="https://rugcheck.xyz/tokens/${t.mint}" target="_blank" rel="noopener noreferrer">RugCheck ↗</a><a href="https://solscan.io/token/${t.mint}" target="_blank" rel="noopener noreferrer">Solscan ↗</a></div>` : ''}
+      <button class="btn" id="sheet-close" style="width:100%">Close</button>
+    </section></div>`;
+    $('sheet-bg').onclick = (ev) => { if (ev.target.id === 'sheet-bg') closeSheet(); };
+    $('sheet-close').onclick = closeSheet;
+  }
+  function closeSheet() { sheetMint = null; $('sheet-root').innerHTML = ''; }
+  addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sheetMint) closeSheet(); });
+
+  // ---------------- radar ----------------
+  let ang = 0, lastFrame = performance.now();
+  function drawRadar(ts) {
+    const cv = $('radar');
+    const r0 = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    if (cv.width !== Math.round(r0.width * dpr)) { cv.width = Math.round(r0.width * dpr); cv.height = Math.round(r0.width * dpr); }
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = r0.width, cx = W / 2, cy = W / 2, R = W / 2 - 6;
+    ctx.clearRect(0, 0, W, W);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, 'rgba(60,240,255,0.10)'); g.addColorStop(1, 'rgba(123,92,255,0.04)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(124,140,255,0.28)'; ctx.lineWidth = 1;
+    const maxAge = 60;
+    [5, 15, 30, 60].forEach((m) => {
+      const rr = (m / maxAge) * R;
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(135,144,182,0.8)'; ctx.font = '9px ' + css('--mono'); ctx.fillText(m + 'm', cx + 3, cy - rr + 11);
+    });
+    ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+    if (!reduce) {
+      const dt = ts - lastFrame; lastFrame = ts;
+      if (running) ang = (ang + dt * 0.0016) % (Math.PI * 2);
+      const sweepG = ctx.createConicGradient ? ctx.createConicGradient(ang - 1.1, cx, cy) : null;
+      if (sweepG) {
+        sweepG.addColorStop(0, 'rgba(60,240,255,0)'); sweepG.addColorStop(0.17, 'rgba(60,240,255,0.32)'); sweepG.addColorStop(0.175, 'rgba(60,240,255,0)');
+        ctx.fillStyle = sweepG; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(60,240,255,0.9)'; ctx.lineWidth = 1.5; ctx.shadowColor = css('--cyan'); ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R); ctx.stroke(); ctx.shadowBlur = 0;
+    }
+    const col = { pass: css('--lime'), caution: css('--amber'), fail: css('--red') };
+    for (const e of feed.values()) {
+      const age = Math.min(maxAge, e.t.ageMin);
+      const a = (hue(e.t.mint) / 360) * Math.PI * 2;
+      const rr = 6 + (age / maxAge) * (R - 10);
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      let c = e.state === 'bought' ? css('--cyan') : e.sweep ? col[e.sweep.verdict] : 'rgba(135,144,182,0.7)';
+      const diff = ((ang - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const glow = reduce ? 0.6 : Math.max(0.25, 1 - diff / 2.2);
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = e.state === 'bought' ? 18 : 10;
+      ctx.beginPath(); ctx.arc(x, y, e.state === 'bought' ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill();
+      if (e.state === 'bought') { ctx.lineWidth = 1.5; ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = css('--muted'); ctx.font = '10px ' + css('--mono');
+    ctx.fillText('center = newest', 8, W - 8);
+    if (!reduce) requestAnimationFrame(drawRadar);
+  }
+
+  // ---------------- strategy sliders ----------------
+  // [key, label, min, max, step, format]
+  const usd = (v) => '$' + Number(v).toLocaleString('en-US');
+  const p0 = (v) => Math.round(v * 100) + '%';
+  const GROUPS = [
+    ['Entry', [['buyUsd', 'Buy size', 5, 200, 5, usd], ['maxAgeMin', 'Only tokens younger than', 2, 120, 1, (v) => v + ' min'], ['minBuys5m', 'Min buys in 5 min', 0, 100, 1, String], ['minBuyers5m', 'Min unique buyers in 5 min', 0, 80, 1, String], ['minChg5m', 'Min 5-min price rise', -0.2, 1, 0.01, p0], ['maxOpen', 'Max open positions', 1, 15, 1, String]]],
+    ['Rug sweep', [['minLiqUsd', 'Min liquidity', 0, 100000, 500, usd], ['maxFdvToLiq', 'Max valuation ÷ liquidity', 2, 100, 1, (v) => v + '×'], ['maxTop10', 'Max top-10 holders', 0.1, 1, 0.01, p0], ['maxRugScore', 'Max RugCheck risk score', 0, 100, 1, String], ['maxSellRatio', 'Max sells ÷ buys (5 min)', 0.5, 5, 0.1, (v) => v + '×'], ['minGtScore', 'Min GeckoTerminal trust', 0, 80, 1, String]]],
+    ['Exits', [['tp1', 'Take-profit 1 (sell half)', 0.1, 3, 0.05, (v) => '+' + p0(v)], ['tp2', 'Take-profit 2 (sell rest)', 0.2, 10, 0.1, (v) => '+' + p0(v)], ['stop', 'Stop-loss', 0.05, 0.9, 0.01, (v) => '−' + p0(v)], ['trail', 'Trailing stop after TP1', 0.05, 0.8, 0.01, p0], ['maxHoldMin', 'Max hold', 5, 360, 5, (v) => v + ' min']]],
+    ['Costs', [['feePct', 'Fee per side', 0, 0.05, 0.001, (v) => (v * 100).toFixed(1) + '%'], ['impactK', 'Slippage strength', 0.5, 6, 0.1, (v) => v.toFixed(1) + '×']]],
+  ];
+  function buildStrategy() {
+    $('strategy').innerHTML = GROUPS.map(([g, items]) => `<div class="glabel">${g}</div>` + items.map(([k, label, min, max, step, f]) =>
+      `<div class="slider"><label for="st-${k}"><span>${label}</span><span id="stv-${k}">${f(cfg[k])}</span></label><input id="st-${k}" data-k="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${cfg[k]}"></div>`).join('')
+      + (g === 'Rug sweep' ? `<button class="tog" id="st-caution" aria-pressed="${cfg.allowCaution}"><i></i>Also buy “caution” tokens</button>` : '')).join('');
+    document.querySelectorAll('[data-k]').forEach((inp) => (inp.oninput = () => {
+      const k = inp.dataset.k;
+      cfg[k] = Number(inp.value);
+      const f = GROUPS.flatMap((g) => g[1]).find((x) => x[0] === k)[5];
+      $('stv-' + k).textContent = f(cfg[k]);
+      store.set('cfg', cfg);
+    }));
+    $('st-caution').onclick = () => { cfg.allowCaution = !cfg.allowCaution; $('st-caution').setAttribute('aria-pressed', String(cfg.allowCaution)); store.set('cfg', cfg); };
+  }
+
+  // ---------------- toasts ----------------
+  let toastT;
+  function toast(text, tone) {
+    document.querySelectorAll('.toast').forEach((x) => x.remove());
+    const el = document.createElement('div');
+    el.className = 'toast ' + (tone || ''); el.setAttribute('role', 'status'); el.textContent = text;
+    document.body.appendChild(el);
+    clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 2600);
+  }
+
+  // ---------------- wiring ----------------
+  $('go').onclick = () => (running ? stop() : start());
+  document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { if (b.dataset.mode !== mode) setMode(b.dataset.mode); }));
+  $('reset').onclick = () => { if ($('reset').dataset.armed) { acct = { balance: cfg.startBalance, open: [], closed: [], watches: [] }; saveAcct(); feed.clear(); delete $('reset').dataset.armed; $('reset').textContent = '↺'; render(); } else { $('reset').dataset.armed = '1'; $('reset').textContent = 'Reset?'; setTimeout(() => { delete $('reset').dataset.armed; $('reset').textContent = '↺'; }, 3000); } };
+  $('defaults').onclick = () => { cfg = { ...TRENCH_DEFAULTS }; store.set('cfg', cfg); buildStrategy(); };
+  setInterval(() => { if (running) $('status').lastElementChild.textContent = `SCANNING · ${Math.max(0, Math.round((Date.now() - lastScan) / 1000))}s`; }, 1000);
+
+  buildStrategy();
+  // live data needs network access; inside sandboxed previews start in practice
+  setMode(mode || 'practice');
+  if (mode === 'practice') {
+    // open in a working state: a few simulated minutes already scanned
+    for (let i = 0; i < 25; i++) { practiceScan(); decide(); }
+    document.querySelectorAll('.toast').forEach((x) => x.remove());
+  }
+  render();
+  requestAnimationFrame(drawRadar);
+  if (reduce) setInterval(() => drawRadar(performance.now()), 2000);
+})();
+</script>

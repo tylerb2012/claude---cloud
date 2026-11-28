@@ -12,7 +12,8 @@
     "build:paper": "vite build -c vite.paper.config.ts && node scripts/build-paper.mjs",
     "build:desk": "node scripts/build-desk.mjs",
     "forward": "node forward/run.mjs",
-    "lab-data": "node forward/build-lab-data.mjs"
+    "lab-data": "node forward/build-lab-data.mjs",
+    "build:trenches": "node scripts/build-trenches.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

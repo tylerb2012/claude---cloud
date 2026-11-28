@@ -209,3 +209,16 @@ The desk's **Strategy lab** panel replays a technique you configure on every rea
 - Limits: hourly candles make stop/take-profit order within a bar approximate (the adverse side is checked first), funding isn't included, and entries assume a fill at the next hourly open after the alert.
 
 In a 48-setting sweep (Nov 2026), none passed. The best-looking settings on the older data, mostly longs held 1–24 hours, lost money on the held-back days.
+
+## Trench Radar (`trenches/`)
+
+A GMGN-style paper trader for brand-new Solana tokens, served at `/trenches.html` (`npm run build:trenches`). Paper only: no wallet, no orders.
+
+- **Live data** (on your own site or `npm run dev`): new pools every 30 seconds from GeckoTerminal (including pump.fun launches) with price, liquidity, valuation and 5-minute buys/sells. Rug-sweep facts come from GeckoTerminal token info (mint/freeze authority, trust score) and RugCheck.xyz (risk flags, top holders) when they have data. Missing data is marked unknown, not guessed. GeckoTerminal calls are kept under 25 a minute.
+- **Practice**: a simulated trench (one minute per tick) for when live data isn't reachable, such as inside the claude.ai page. Token fates correlate with visible red flags; otherwise prices are random.
+- **Rug sweep** (`sweep()`): mint authority, freeze authority, liquidity, valuation vs liquidity, sell-off in the last 5 minutes, top-10 holders, RugCheck danger flags and score, GeckoTerminal trust, copycat tickers. Verdict: pass, caution or fail.
+- **Entry** (`entryDecision()`): young enough, enough buys and unique buyers, 5-minute momentum, and a passing sweep (optionally caution too).
+- **Paper fills** pay a 1% fee each way plus slippage that grows with trade size against pool liquidity. **Exits**: take-profit 1 (half), take-profit 2, stop, trailing stop, time limit, and rug detection (80% drop between looks, or liquidity pulled).
+- **Scoreboard**: tokens the sweep rejected are watched for an hour. Rugs dodged (rejected, then −80%) versus runners missed (rejected, then 2×), plus bought-then-rugged.
+- Every setting is a slider in the Strategy panel and saved on the device. Engine tests: `tests/trenches.test.ts`.
+- Limits: public APIs only update about every 30 seconds, holder data is often missing for tokens a few minutes old, and split dev wallets, bundled snipers and coordinated dumps can pass basic checks.
