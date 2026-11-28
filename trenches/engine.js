@@ -44,6 +44,13 @@ export const TRENCH_DEFAULTS = {
   /** Watch rejected tokens this long to see what the sweep dodged or missed. */
   watchMin: 60,
   maxOpen: 5,
+  /** Sizer: never buy more than this slippage allows, and size caution tokens down. */
+  maxSlippage: 0.05,
+  cautionSize: 0.5,
+  minBuyUsd: 5,
+  /** Rug Alarm: bail when a held token sees at least this many sells, this many times its buys, in 5 minutes. */
+  alarmSells: 15,
+  alarmRatio: 3,
 };
 
 /** Normalises a GeckoTerminal pool object (with included base_token) into a token record. */
@@ -82,10 +89,11 @@ export function parsePool(p, nowMs = Date.now()) {
  *   gtScore (or null), copycats (how many other live tokens share the ticker) }.
  * Returns { checks: [{ id, label, status: 'pass'|'warn'|'fail'|'unknown', detail }], verdict, fails, warns, unknowns }.
  */
-export function sweep(t, facts = {}, cfg = TRENCH_DEFAULTS) {
+export function sweep(t, facts = {}, cfg = TRENCH_DEFAULTS, skip = new Set()) {
   const c = { ...TRENCH_DEFAULTS, ...cfg };
+  /** @type {{ id: string, label: string, status: string, detail: string }[]} */
   const checks = [];
-  const add = (id, label, status, detail) => checks.push({ id, label, status, detail });
+  const add = (id, label, status, detail) => { if (!skip.has(id)) checks.push({ id, label, status, detail }); };
   const bool = (v, yes, no) => (v === null || v === undefined ? 'unknown' : v ? yes : no);
 
   add('mint', 'Mint authority revoked', bool(facts.mintAuthority, 'fail', 'pass'),
@@ -121,7 +129,9 @@ export function sweep(t, facts = {}, cfg = TRENCH_DEFAULTS) {
 /** Entry rules: early, enough momentum, sweep good enough. Returns { buy, reason }. */
 export function entryDecision(t, sw, cfg = TRENCH_DEFAULTS) {
   const c = { ...TRENCH_DEFAULTS, ...cfg };
-  if (sw.verdict === 'fail') return { buy: false, reason: `rug sweep: ${sw.checks.filter((x) => x.status === 'fail').map((x) => x.label.toLowerCase()).join(', ') || 'too many warnings'}` };
+  /** @type {Record<string, string>} */
+  const PROBLEM = { mint: 'creator can still mint', freeze: 'creator can freeze wallets', liq: 'liquidity too thin', fdv: 'valuation not backed by liquidity', sells: 'sell-off underway', holders: 'supply concentrated', rugcheck: 'RugCheck danger flag', gt: 'low trust score', copycat: 'copycat ticker' };
+  if (sw.verdict === 'fail') return { buy: false, reason: `rug sweep: ${sw.checks.filter((x) => x.status === 'fail').map((x) => PROBLEM[x.id] || x.label.toLowerCase()).join(', ') || 'too many warnings'}` };
   if (sw.verdict === 'caution' && !c.allowCaution) return { buy: false, reason: 'rug sweep: caution' };
   if (t.ageMin > c.maxAgeMin) return { buy: false, reason: `too old (${t.ageMin.toFixed(0)} min)` };
   if (t.liq != null && t.liq > c.maxLiqUsd) return { buy: false, reason: 'already big' };
@@ -245,6 +255,125 @@ export function scoreboard(closed, watches) {
     sweptRejected: swept.length,
     otherRejectedRugged: done.filter((w) => !w.sweepFailed && w.outcome === 'rugged').length,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Agents: each owns one job. Only the Executor trades (on paper).      */
+/* ------------------------------------------------------------------ */
+
+export const TRENCH_AGENTS = [
+  { id: 'scout', name: 'Scout', icon: '🛰', team: 'Find',
+    job: 'Pulls brand-new Solana pools and hands each new token to the crew.' },
+  { id: 'authority', name: 'Authority Check', icon: '🔐', team: 'Check', checks: ['mint', 'freeze'],
+    job: 'Makes sure the creator can no longer print more tokens or freeze holders’ wallets.' },
+  { id: 'liquidity', name: 'Liquidity Guard', icon: '💧', team: 'Check', checks: ['liq', 'fdv'],
+    job: 'Rejects pools too thin to exit, and valuations that liquidity can’t back.' },
+  { id: 'holders', name: 'Holder Scan', icon: '🐋', team: 'Check', checks: ['holders'], switchable: true,
+    job: 'Flags tokens where the top 10 wallets own too much of the supply.' },
+  { id: 'rugcheck', name: 'RugCheck Agent', icon: '🧪', team: 'Check', checks: ['rugcheck'], switchable: true,
+    job: 'Reads RugCheck.xyz’s report and fails any danger-level risk.' },
+  { id: 'reputation', name: 'Reputation', icon: '⭐', team: 'Check', checks: ['gt'], switchable: true,
+    job: 'Warns when GeckoTerminal’s trust score is low.' },
+  { id: 'flow', name: 'Flow Watch', icon: '📈', team: 'Check', checks: ['sells'], switchable: true,
+    job: 'Watches buys and sells: fails an active sell-off and requires real buyers and momentum before entry.' },
+  { id: 'copycat', name: 'Copycat Hunter', icon: '🎭', team: 'Check', checks: ['copycat'], switchable: true,
+    job: 'Warns when another new token is using the same ticker.' },
+  { id: 'judge', name: 'Risk Judge', icon: '⚖', team: 'Decide',
+    job: 'Weighs every checker’s result into pass, caution or fail, then applies the entry rules.' },
+  { id: 'sizer', name: 'Sizer', icon: '📐', team: 'Decide', switchable: true,
+    job: 'Sizes each buy so slippage stays under the limit, and halves caution tokens.' },
+  { id: 'executor', name: 'Executor', icon: '⚡', team: 'Trade',
+    job: 'The only agent that trades: places the paper buy (fee and slippage included).' },
+  { id: 'exits', name: 'Exit Manager', icon: '🎯', team: 'Trade',
+    job: 'Sells half at take-profit 1, the rest at take-profit 2, and runs the stop, trailing stop and time limit.' },
+  { id: 'alarm', name: 'Rug Alarm', icon: '🚨', team: 'Trade', switchable: true,
+    job: 'Watches tokens we hold and sells early when a sell-off starts, before the crash finishes.' },
+  { id: 'scribe', name: 'Scribe', icon: '📜', team: 'Log',
+    job: 'Logs every trade and keeps the scoreboard of rugs dodged and runners missed.' },
+];
+
+/** @type {Record<string, boolean>} */
+export const DEFAULT_AGENT_SWITCHES = Object.fromEntries(TRENCH_AGENTS.filter((a) => a.switchable).map((a) => [a.id, true]));
+
+/** Sizer: how much to buy. Returns { usd, why }. */
+export function sizeTrade(t, verdict, cfg = TRENCH_DEFAULTS, enabled = true) {
+  const c = { ...TRENCH_DEFAULTS, ...cfg };
+  if (!enabled) return { usd: c.buyUsd, why: `flat $${c.buyUsd} (Sizer off)` };
+  let usd = c.buyUsd * (verdict === 'caution' ? c.cautionSize : 1);
+  // slippage = base + impactK × usd / liq  →  usd ≤ (maxSlippage − base) × liq / impactK
+  const cap = t.liq ? Math.max(0, ((c.maxSlippage - c.baseSlippage) * t.liq) / c.impactK) : 0;
+  const capped = usd > cap;
+  usd = Math.min(usd, cap);
+  if (usd < c.minBuyUsd) return { usd: 0, why: `pool too thin: max $${cap.toFixed(0)} keeps slippage under ${(c.maxSlippage * 100).toFixed(0)}%` };
+  return {
+    usd: Math.floor(usd * 100) / 100,
+    why: capped ? `capped at $${usd.toFixed(0)} so slippage stays under ${(c.maxSlippage * 100).toFixed(0)}%`
+      : verdict === 'caution' ? `half size ($${usd.toFixed(0)}) for a caution token` : `full size $${usd.toFixed(0)}`,
+  };
+}
+
+/** Rug Alarm: returns a reason to bail out of a held token, or null. `flow` = { buys5m, sells5m }. */
+export function rugAlarm(flow, cfg = TRENCH_DEFAULTS) {
+  const c = { ...TRENCH_DEFAULTS, ...cfg };
+  if (!flow) return null;
+  const buys = flow.buys5m || 0, sells = flow.sells5m || 0;
+  if (sells >= c.alarmSells && sells >= c.alarmRatio * Math.max(1, buys)) return `sell-off: ${sells} sells vs ${buys} buys in 5 min`;
+  return null;
+}
+
+/** Forces an early exit of an open position (Rug Alarm). Mutates and returns it. */
+export function alarmExit(p, price, liq, nowMs, reason, cfg = TRENCH_DEFAULTS) {
+  const c = { ...TRENCH_DEFAULTS, ...cfg };
+  if (p.status !== 'open') return p;
+  p.last = price;
+  p.lastLiq = liq;
+  p.history.push([nowMs, price]);
+  sellUnits(p, p.unitsOpen, price, liq, 'alarm', nowMs, c);
+  p.status = 'closed';
+  p.reason = 'rug alarm';
+  p.alarm = reason;
+  p.closedMs = nowMs;
+  return p;
+}
+
+/**
+ * Runs one token through the crew. Returns every agent's step for the UI, the sweep,
+ * the decision and the buy size. ctx = { balance, openCount, copycats }.
+ * @param {Record<string, boolean>} [switches]
+ */
+export function runAgents(t, facts, cfg = TRENCH_DEFAULTS, switches = DEFAULT_AGENT_SWITCHES, ctx = { balance: Infinity, openCount: 0, copycats: 0 }) {
+  const c = { ...TRENCH_DEFAULTS, ...cfg };
+  const on = (id) => switches[id] !== false;
+  const skip = new Set(TRENCH_AGENTS.filter((a) => a.checks && a.switchable && !on(a.id)).flatMap((a) => a.checks || []));
+  /** @type {{ agent: string, text: string, tone: string | null, acted: boolean }[]} */
+  const steps = [];
+  const step = (agent, text, tone = null, acted = false) => steps.push({ agent, text, tone, acted });
+  step('scout', `$${t.symbol} · ${t.ageMin.toFixed(1)} min old on ${t.dex}`, null, true);
+  const sw = sweep(t, { ...(facts || {}), copycats: ctx.copycats }, c, skip);
+  const toneOf = (st) => (st === 'pass' ? 'ok' : st === 'warn' ? 'warn' : st === 'fail' ? 'bad' : null);
+  for (const a of TRENCH_AGENTS.filter((x) => x.checks)) {
+    if (a.switchable && !on(a.id)) { step(a.id, 'switched off'); continue; }
+    const mine = sw.checks.filter((ch) => (a.checks || []).includes(ch.id));
+    const worst = mine.find((x) => x.status === 'fail') || mine.find((x) => x.status === 'warn') || mine.find((x) => x.status === 'unknown') || mine[0];
+    if (worst) step(a.id, worst.detail, toneOf(worst.status), worst.status === 'fail' || worst.status === 'warn');
+  }
+  let decision = entryDecision(t, sw, c);
+  if (!on('flow') && /buys in 5 min|buyers in 5 min|no momentum/.test(decision.reason)) {
+    // Flow Watch off: the momentum rules don't apply
+    decision = entryDecision(t, sw, { ...c, minBuys5m: 0, minBuyers5m: 0, minChg5m: -1 });
+  }
+  step('judge', `${sw.verdict.toUpperCase()} · ${decision.buy ? 'buy' : decision.reason}`, sw.verdict === 'pass' ? 'ok' : sw.verdict === 'caution' ? 'warn' : 'bad', sw.verdict !== 'pass');
+  let usd = 0;
+  if (decision.buy) {
+    const size = sizeTrade(t, sw.verdict, c, on('sizer'));
+    step('sizer', size.why, size.usd ? 'ok' : 'warn', size.usd !== c.buyUsd);
+    usd = size.usd;
+    if (!usd) decision = { buy: false, reason: size.why };
+    else if (ctx.openCount >= c.maxOpen) decision = { buy: false, reason: 'max open positions' };
+    else if (ctx.balance < usd) decision = { buy: false, reason: 'not enough paper balance' };
+  }
+  if (decision.buy) step('executor', `paper-buy $${usd.toFixed(2)} of $${t.symbol}`, 'ok', true);
+  return { steps, sweep: sw, decision, usd };
 }
 
 /* ------------------------------------------------------------------ */

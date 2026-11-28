@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alarmExit, DEFAULT_AGENT_SWITCHES, rugAlarm, runAgents, sizeTrade, TRENCH_AGENTS,
   createPractice, entryDecision, markToMarket, openPosition, parsePool, practiceStep, practiceToken,
   scoreboard, slippage, sweep, TRENCH_DEFAULTS, updatePosition, updateWatch, watchToken,
 } from '../trenches/engine.js';
@@ -142,5 +143,63 @@ describe('practice trench', () => {
     }
     expect(risky).toBeGreaterThan(0);
     expect(rugRisky / risky).toBeGreaterThan(rugClean / cleanN);
+  });
+});
+
+describe('agent crew', () => {
+  it('every agent reports on a clean token and the Executor buys', () => {
+    const r = runAgents(token(), clean, TRENCH_DEFAULTS, DEFAULT_AGENT_SWITCHES, { balance: 1000, openCount: 0, copycats: 0 });
+    expect(r.decision.buy).toBe(true);
+    const seen = new Set(r.steps.map((s) => s.agent));
+    for (const id of ['scout', 'authority', 'liquidity', 'holders', 'rugcheck', 'reputation', 'flow', 'copycat', 'judge', 'sizer', 'executor']) expect(seen.has(id), id).toBe(true);
+    expect(r.usd).toBeGreaterThan(0);
+  });
+  it('only the Executor trades, and it stays out when a checker fails', () => {
+    const r = runAgents(token(), { ...clean, mintAuthority: true });
+    expect(r.decision.buy).toBe(false);
+    expect(r.steps.some((s) => s.agent === 'executor')).toBe(false);
+    expect(r.steps.find((s) => s.agent === 'authority')!.tone).toBe('bad');
+  });
+  it('switching a checker off removes its check', () => {
+    const r = runAgents(token(), { ...clean, top10: 0.9 }, TRENCH_DEFAULTS, { ...DEFAULT_AGENT_SWITCHES, holders: false });
+    expect(r.sweep.checks.some((c) => c.id === 'holders')).toBe(false);
+    expect(r.decision.buy).toBe(true);
+  });
+  it('Flow Watch off drops the momentum rules', () => {
+    const quiet = token({ buys5m: 1, buyers5m: 1, chg5m: -0.05, sells5m: 0 });
+    expect(runAgents(quiet, clean).decision.buy).toBe(false);
+    expect(runAgents(quiet, clean, TRENCH_DEFAULTS, { ...DEFAULT_AGENT_SWITCHES, flow: false }).decision.buy).toBe(true);
+  });
+  it('respects max open positions and the paper balance', () => {
+    expect(runAgents(token(), clean, TRENCH_DEFAULTS, DEFAULT_AGENT_SWITCHES, { balance: 1000, openCount: 5, copycats: 0 }).decision.buy).toBe(false);
+    expect(runAgents(token(), clean, TRENCH_DEFAULTS, DEFAULT_AGENT_SWITCHES, { balance: 3, openCount: 0, copycats: 0 }).decision.buy).toBe(false);
+  });
+  it('lists the crew with one executor', () => {
+    expect(TRENCH_AGENTS.filter((a) => a.id === 'executor')).toHaveLength(1);
+    expect(TRENCH_AGENTS.length).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('Sizer', () => {
+  it('keeps slippage under the limit in thin pools, and skips pools too thin', () => {
+    const s = sizeTrade(token({ liq: 1000 }), 'pass');
+    expect(s.usd).toBeLessThan(25);
+    expect(0.005 + 2 * (s.usd / 1000)).toBeLessThanOrEqual(0.0501);
+    expect(sizeTrade(token({ liq: 100 }), 'pass').usd).toBe(0);
+  });
+  it('halves caution tokens', () => {
+    expect(sizeTrade(token(), 'caution').usd).toBeCloseTo(12.5);
+  });
+});
+
+describe('Rug Alarm', () => {
+  it('fires on a heavy sell-off and sells everything', () => {
+    expect(rugAlarm({ buys5m: 4, sells5m: 30 })).toMatch(/sell-off/);
+    expect(rugAlarm({ buys5m: 20, sells5m: 25 })).toBeNull();
+    const p = openPosition(token(), 25, NOW);
+    alarmExit(p, 0.0008, 15000, NOW + 60000, 'sell-off');
+    expect(p.status).toBe('closed');
+    expect(p.reason).toBe('rug alarm');
+    expect(p.realized).toBeGreaterThan(15);
   });
 });
