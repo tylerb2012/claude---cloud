@@ -205,6 +205,15 @@ describe('Rug Alarm', () => {
   });
 });
 
+describe('hidden-character names', () => {
+  it('fails a token whose name uses a right-to-left override to fake another word', () => {
+    const sw = sweep(token({ symbol: '\u202eTERCES' }), clean);
+    expect(sw.checks.find((x) => x.id === 'name')?.status).toBe('fail');
+    expect(entryDecision(token({ symbol: '\u202eTERCES' }), sw).reason).toContain('hidden characters');
+    expect(sweep(token(), clean).checks.find((x) => x.id === 'name')?.status).toBe('pass');
+  });
+});
+
 describe('live scheduler', () => {
   const jobs = [
     { id: 'open', every: 10000, ready: true },
@@ -215,6 +224,11 @@ describe('live scheduler', () => {
     expect(nextJob(jobs, {}, 100000, 0, 25)).toBe('open');
     expect(nextJob(jobs, { open: 95000 }, 100000, 0, 25)).toBe('scan');
     expect(nextJob(jobs, { open: 95000, scan: 90000 }, 100000, 0, 25)).toBe('watch');
+  });
+  it('lets a starved low-priority job jump the queue on a tight budget', () => {
+    // 'open' ran 5s ago and is due again soon; 'watch' has waited 4× its interval
+    expect(nextJob(jobs, { open: 90000, scan: 99000, watch: 100000 - 4 * 15000 }, 100000, 0, 6)).toBe('watch');
+    expect(nextJob(jobs, { open: 90000, scan: 99000, watch: 100000 - 2 * 15000 }, 100000, 0, 6)).toBe('open');
   });
   it('skips jobs that are not ready and waits when the budget is spent', () => {
     expect(nextJob([{ ...jobs[0], ready: false }, jobs[1]], {}, 100000, 0, 25)).toBe('scan');

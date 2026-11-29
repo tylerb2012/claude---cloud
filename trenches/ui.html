@@ -488,6 +488,7 @@ a { color: var(--cyan); }
     if (busy) return;
     const jobs = JOBS();
     if (Date.now() < pauseUntil) { renderHealth(); return; }
+    for (const j of jobs) if (!(j.id in lastRun)) lastRun[j.id] = Date.now() - j.every; // due now, and its wait counts
     const id = nextJob(jobs, lastRun, Date.now(), usedLastMinute(), Math.floor(budget));
     if (!id) { renderHealth(); return; }
     busy = true;

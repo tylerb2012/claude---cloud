@@ -698,6 +698,15 @@ function runAgents(t, facts, cfg = TRENCH_DEFAULTS, switches = DEFAULT_AGENT_SWI
  */
 function nextJob(jobs, lastRun, nowMs, usedLastMinute, budget) {
   if (usedLastMinute >= budget) return null;
+  // A job that has waited 4× its interval jumps the queue, so a tight budget can't starve
+  // the low-priority jobs (the scoreboard's watch job) forever. Most-starved goes first.
+  let starved = null, worst = 4;
+  for (const j of jobs) {
+    if (!j.ready || !lastRun[j.id]) continue;
+    const ratio = (nowMs - lastRun[j.id]) / j.every;
+    if (ratio >= worst) { worst = ratio; starved = j.id; }
+  }
+  if (starved) return starved;
   for (const j of jobs) {
     if (!j.ready) continue;
     if (nowMs - (lastRun[j.id] || 0) >= j.every) return j.id;
@@ -992,6 +1001,7 @@ function practiceToken(k, nowMs) {
     if (busy) return;
     const jobs = JOBS();
     if (Date.now() < pauseUntil) { renderHealth(); return; }
+    for (const j of jobs) if (!(j.id in lastRun)) lastRun[j.id] = Date.now() - j.every; // due now, and its wait counts
     const id = nextJob(jobs, lastRun, Date.now(), usedLastMinute(), Math.floor(budget));
     if (!id) { renderHealth(); return; }
     busy = true;

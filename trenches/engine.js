@@ -116,6 +116,10 @@ export function sweep(t, facts = {}, cfg = TRENCH_DEFAULTS, skip = new Set()) {
     facts.rugScore == null && !facts.rugRisks ? 'No report yet' : danger.length ? danger.map((r) => r.name).join(', ') : `Risk score ${facts.rugScore ?? 0}`);
   add('gt', 'GeckoTerminal trust', facts.gtScore == null ? 'unknown' : facts.gtScore >= c.minGtScore ? 'pass' : 'warn',
     facts.gtScore == null ? 'Not known' : `Score ${facts.gtScore.toFixed(0)}/100`);
+  // Bidi overrides and zero-width characters make a name display as something it isn't
+  // (U+202E turns "TERCES" into "SECRET"). No honest token needs them.
+  const hidden = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/.test(`${t.symbol || ''}${t.name || ''}`);
+  add('name', 'Honest name', hidden ? 'fail' : 'pass', hidden ? 'Name hides characters to display as something else' : 'No hidden characters');
   add('copycat', 'Original ticker', (facts.copycats || 0) > 0 ? 'warn' : 'pass',
     facts.copycats ? `${facts.copycats} other new token${facts.copycats > 1 ? 's' : ''} use $${t.symbol}` : 'No copies seen');
 
@@ -130,7 +134,7 @@ export function sweep(t, facts = {}, cfg = TRENCH_DEFAULTS, skip = new Set()) {
 export function entryDecision(t, sw, cfg = TRENCH_DEFAULTS) {
   const c = { ...TRENCH_DEFAULTS, ...cfg };
   /** @type {Record<string, string>} */
-  const PROBLEM = { mint: 'creator can still mint', freeze: 'creator can freeze wallets', liq: 'liquidity too thin', fdv: 'valuation not backed by liquidity', sells: 'sell-off underway', holders: 'supply concentrated', rugcheck: 'RugCheck danger flag', gt: 'low trust score', copycat: 'copycat ticker' };
+  const PROBLEM = { mint: 'creator can still mint', freeze: 'creator can freeze wallets', liq: 'liquidity too thin', fdv: 'valuation not backed by liquidity', sells: 'sell-off underway', holders: 'supply concentrated', rugcheck: 'RugCheck danger flag', gt: 'low trust score', copycat: 'copycat ticker', name: 'name uses hidden characters' };
   if (sw.verdict === 'fail') return { buy: false, reason: `rug sweep: ${sw.checks.filter((x) => x.status === 'fail').map((x) => PROBLEM[x.id] || x.label.toLowerCase()).join(', ') || 'too many warnings'}` };
   if (sw.verdict === 'caution' && !c.allowCaution) return { buy: false, reason: 'rug sweep: caution' };
   if (t.ageMin > c.maxAgeMin) return { buy: false, reason: `too old (${t.ageMin.toFixed(0)} min)` };
@@ -389,6 +393,15 @@ export function runAgents(t, facts, cfg = TRENCH_DEFAULTS, switches = DEFAULT_AG
  */
 export function nextJob(jobs, lastRun, nowMs, usedLastMinute, budget) {
   if (usedLastMinute >= budget) return null;
+  // A job that has waited 4× its interval jumps the queue, so a tight budget can't starve
+  // the low-priority jobs (the scoreboard's watch job) forever. Most-starved goes first.
+  let starved = null, worst = 4;
+  for (const j of jobs) {
+    if (!j.ready || !lastRun[j.id]) continue;
+    const ratio = (nowMs - lastRun[j.id]) / j.every;
+    if (ratio >= worst) { worst = ratio; starved = j.id; }
+  }
+  if (starved) return starved;
   for (const j of jobs) {
     if (!j.ready) continue;
     if (nowMs - (lastRun[j.id] || 0) >= j.every) return j.id;
