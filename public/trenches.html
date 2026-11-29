@@ -341,6 +341,8 @@ const TRENCH_DEFAULTS = {
   tp2: 1.5,
   stop: 0.3,
   trail: 0.25,
+  /** Profit lock: once a trade is in profit, sell if price falls this far below its high. 0 = off. */
+  lockTrail: 0.1,
   maxHoldMin: 45,
   /** Fees per side: DEX fee + priority/Jito tip, roughly. */
   feePct: 0.01,
@@ -425,6 +427,10 @@ function sweep(t, facts = {}, cfg = TRENCH_DEFAULTS, skip = new Set()) {
     facts.rugScore == null && !facts.rugRisks ? 'No report yet' : danger.length ? danger.map((r) => r.name).join(', ') : `Risk score ${facts.rugScore ?? 0}`);
   add('gt', 'GeckoTerminal trust', facts.gtScore == null ? 'unknown' : facts.gtScore >= c.minGtScore ? 'pass' : 'warn',
     facts.gtScore == null ? 'Not known' : `Score ${facts.gtScore.toFixed(0)}/100`);
+  // Bidi overrides and zero-width characters make a name display as something it isn't
+  // (U+202E turns "TERCES" into "SECRET"). No honest token needs them.
+  const hidden = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/.test(`${t.symbol || ''}${t.name || ''}`);
+  add('name', 'Honest name', hidden ? 'fail' : 'pass', hidden ? 'Name hides characters to display as something else' : 'No hidden characters');
   add('copycat', 'Original ticker', (facts.copycats || 0) > 0 ? 'warn' : 'pass',
     facts.copycats ? `${facts.copycats} other new token${facts.copycats > 1 ? 's' : ''} use $${t.symbol}` : 'No copies seen');
 
@@ -439,7 +445,7 @@ function sweep(t, facts = {}, cfg = TRENCH_DEFAULTS, skip = new Set()) {
 function entryDecision(t, sw, cfg = TRENCH_DEFAULTS) {
   const c = { ...TRENCH_DEFAULTS, ...cfg };
   /** @type {Record<string, string>} */
-  const PROBLEM = { mint: 'creator can still mint', freeze: 'creator can freeze wallets', liq: 'liquidity too thin', fdv: 'valuation not backed by liquidity', sells: 'sell-off underway', holders: 'supply concentrated', rugcheck: 'RugCheck danger flag', gt: 'low trust score', copycat: 'copycat ticker' };
+  const PROBLEM = { mint: 'creator can still mint', freeze: 'creator can freeze wallets', liq: 'liquidity too thin', fdv: 'valuation not backed by liquidity', sells: 'sell-off underway', holders: 'supply concentrated', rugcheck: 'RugCheck danger flag', gt: 'low trust score', copycat: 'copycat ticker', name: 'name uses hidden characters' };
   if (sw.verdict === 'fail') return { buy: false, reason: `rug sweep: ${sw.checks.filter((x) => x.status === 'fail').map((x) => PROBLEM[x.id] || x.label.toLowerCase()).join(', ') || 'too many warnings'}` };
   if (sw.verdict === 'caution' && !c.allowCaution) return { buy: false, reason: 'rug sweep: caution' };
   if (t.ageMin > c.maxAgeMin) return { buy: false, reason: `too old (${t.ageMin.toFixed(0)} min)` };
@@ -506,8 +512,14 @@ function updatePosition(p, price, liq, nowMs, cfg = TRENCH_DEFAULTS) {
     return p;
   }
   p.high = Math.max(p.high, price);
+  // Profit lock: once the high is above entry, keep the stop 10% (lockTrail) under the high.
+  if (c.lockTrail > 0 && p.high > p.entry) {
+    const lock = p.high * (1 - c.lockTrail);
+    if (lock > p.stop) { p.stop = lock; p.locked = true; }
+  }
   if (price <= p.stop) {
-    close(p.tp1Done ? 'trail' : 'stop', p.tp1Done ? 'trailing stop' : 'stop-loss');
+    if (p.locked) close('lock', price >= p.entry ? 'profit lock' : 'profit lock (gain gone)');
+    else close(p.tp1Done ? 'trail' : 'stop', p.tp1Done ? 'trailing stop' : 'stop-loss');
     return p;
   }
   if (!p.tp1Done && price >= p.entry * (1 + c.tp1)) {
@@ -519,7 +531,10 @@ function updatePosition(p, price, liq, nowMs, cfg = TRENCH_DEFAULTS) {
     close('tp2', 'take-profit 2');
     return p;
   }
-  if (p.tp1Done) p.stop = Math.max(p.stop, p.high * (1 - c.trail));
+  if (p.tp1Done) {
+    const t = p.high * (1 - c.trail);
+    if (t > p.stop) { p.stop = t; p.locked = false; }
+  }
   if (nowMs - p.openedMs >= c.maxHoldMin * 60000) close('time', 'time limit');
   return p;
 }
@@ -594,7 +609,7 @@ const TRENCH_AGENTS = [
   { id: 'executor', name: 'Executor', icon: '⚡', team: 'Trade',
     job: 'The only agent that trades: places the paper buy (fee and slippage included).' },
   { id: 'exits', name: 'Exit Manager', icon: '🎯', team: 'Trade',
-    job: 'Sells half at take-profit 1, the rest at take-profit 2, and runs the stop, trailing stop and time limit.' },
+    job: 'Sells half at take-profit 1, the rest at take-profit 2, and runs the stop, profit lock, trailing stop and time limit.' },
   { id: 'alarm', name: 'Rug Alarm', icon: '🚨', team: 'Trade', switchable: true,
     job: 'Watches tokens we hold and sells early when a sell-off starts, before the crash finishes.' },
   { id: 'scribe', name: 'Scribe', icon: '📜', team: 'Log',
@@ -1252,7 +1267,7 @@ function practiceToken(k, nowMs) {
     else {
       $('positions').innerHTML = acct.open.map((p, i) => {
         const val = markToMarket(p, cfg), ch = val / p.cost - 1;
-        return `<div class="pos ${ch >= 0 ? 'win' : 'lose'}"><div><h3>$${esc(p.symbol)}</h3><div class="sub">in ${money(p.cost)} @ ${fmtP(p.entry)} · now ${fmtP(p.last)}</div><div class="sub">${p.tp1Done ? 'TP1 taken · trailing' : `TP1 ${fmtP(p.entry * (1 + cfg.tp1))} · stop ${fmtP(p.stop)}`}</div></div>
+        return `<div class="pos ${ch >= 0 ? 'win' : 'lose'}"><div><h3>$${esc(p.symbol)}</h3><div class="sub">in ${money(p.cost)} @ ${fmtP(p.entry)} · now ${fmtP(p.last)}</div><div class="sub">${p.tp1Done ? 'TP1 taken · trailing' : `TP1 ${fmtP(p.entry * (1 + cfg.tp1))} · ${p.locked ? 'profit lock' : 'stop'} ${fmtP(p.stop)}`}</div></div>
           <div class="pct ${ch >= 0 ? 'up' : 'down'}">${pct(ch, 0)}<div class="sub" style="text-align:right">${money(val)}</div></div><canvas data-spark="${i}"></canvas></div>`;
       }).join('');
       acct.open.forEach((p, i) => { const cv = document.querySelector(`[data-spark="${i}"]`); if (cv) spark(cv, p.history.map((h) => h[1]), markToMarket(p, cfg) >= p.cost ? css('--green') : css('--red')); });
@@ -1377,7 +1392,7 @@ function practiceToken(k, nowMs) {
   const GROUPS = [
     ['Entry', [['buyUsd', 'Buy size', 5, 200, 5, usd], ['maxAgeMin', 'Only tokens younger than', 2, 120, 1, (v) => v + ' min'], ['minBuys5m', 'Min buys in 5 min', 0, 100, 1, String], ['minBuyers5m', 'Min unique buyers in 5 min', 0, 80, 1, String], ['minChg5m', 'Min 5-min price rise', -0.2, 1, 0.01, p0], ['maxOpen', 'Max open positions', 1, 15, 1, String]]],
     ['Rug sweep', [['minLiqUsd', 'Min liquidity', 0, 100000, 500, usd], ['maxFdvToLiq', 'Max valuation ÷ liquidity', 2, 100, 1, (v) => v + '×'], ['maxTop10', 'Max top-10 holders', 0.1, 1, 0.01, p0], ['maxRugScore', 'Max RugCheck risk score', 0, 100, 1, String], ['maxSellRatio', 'Max sells ÷ buys (5 min)', 0.5, 5, 0.1, (v) => v + '×'], ['minGtScore', 'Min GeckoTerminal trust', 0, 80, 1, String]]],
-    ['Exits', [['tp1', 'Take-profit 1 (sell half)', 0.1, 3, 0.05, (v) => '+' + p0(v)], ['tp2', 'Take-profit 2 (sell rest)', 0.2, 10, 0.1, (v) => '+' + p0(v)], ['stop', 'Stop-loss', 0.05, 0.9, 0.01, (v) => '−' + p0(v)], ['trail', 'Trailing stop after TP1', 0.05, 0.8, 0.01, p0], ['maxHoldMin', 'Max hold', 5, 360, 5, (v) => v + ' min']]],
+    ['Exits', [['tp1', 'Take-profit 1 (sell half)', 0.1, 3, 0.05, (v) => '+' + p0(v)], ['tp2', 'Take-profit 2 (sell rest)', 0.2, 10, 0.1, (v) => '+' + p0(v)], ['stop', 'Stop-loss', 0.05, 0.9, 0.01, (v) => '−' + p0(v)], ['lockTrail', 'Profit lock (sell this far below the high)', 0, 0.5, 0.01, (v) => (v ? '−' + p0(v) : 'off')], ['trail', 'Trailing stop after TP1', 0.05, 0.8, 0.01, p0], ['maxHoldMin', 'Max hold', 5, 360, 5, (v) => v + ' min']]],
     ['Sizer & Rug Alarm', [['maxSlippage', 'Sizer: max slippage per buy', 0.01, 0.2, 0.005, (v) => (v * 100).toFixed(1) + '%'], ['cautionSize', 'Sizer: caution token size', 0.1, 1, 0.05, p0], ['alarmSells', 'Rug Alarm: min sells in 5 min', 5, 100, 1, String], ['alarmRatio', 'Rug Alarm: sells ÷ buys', 1.5, 10, 0.5, (v) => v + '×']]],
     ['Costs', [['feePct', 'Fee per side', 0, 0.05, 0.001, (v) => (v * 100).toFixed(1) + '%'], ['impactK', 'Slippage strength', 0.5, 6, 0.1, (v) => v.toFixed(1) + '×']]],
   ];

@@ -102,6 +102,22 @@ describe('paper positions', () => {
     updatePosition(b, 0.001, 1000, NOW + 60000);
     expect(b.reason).toBe('rugged');
   });
+  it('profit lock sells 10% below the high once in profit', () => {
+    const p = openPosition(token(), 25, NOW);
+    updatePosition(p, p.entry * 1.3, 25000, NOW + 30000);
+    expect(p.stop).toBeCloseTo(p.entry * 1.3 * 0.9);
+    updatePosition(p, p.entry * 1.2, 25000, NOW + 40000); // −7.7% from the high: hold
+    expect(p.status).toBe('open');
+    updatePosition(p, p.entry * 1.16, 25000, NOW + 50000); // −10.8% from the high: sell
+    expect(p.reason).toBe('profit lock');
+    expect(p.realized).toBeGreaterThan(25);
+  });
+  it('profit lock can be switched off', () => {
+    const p = openPosition(token(), 25, NOW);
+    updatePosition(p, p.entry * 1.3, 25000, NOW + 30000, { ...TRENCH_DEFAULTS, lockTrail: 0 });
+    updatePosition(p, p.entry * 1.1, 25000, NOW + 40000, { ...TRENCH_DEFAULTS, lockTrail: 0 });
+    expect(p.status).toBe('open');
+  });
   it('closes at the time limit', () => {
     const p = openPosition(token(), 25, NOW);
     updatePosition(p, 0.001, 20000, NOW + 46 * 60000);

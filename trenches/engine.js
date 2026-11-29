@@ -32,6 +32,8 @@ export const TRENCH_DEFAULTS = {
   tp2: 1.5,
   stop: 0.3,
   trail: 0.25,
+  /** Profit lock: once a trade is in profit, sell if price falls this far below its high. 0 = off. */
+  lockTrail: 0.1,
   maxHoldMin: 45,
   /** Fees per side: DEX fee + priority/Jito tip, roughly. */
   feePct: 0.01,
@@ -201,8 +203,14 @@ export function updatePosition(p, price, liq, nowMs, cfg = TRENCH_DEFAULTS) {
     return p;
   }
   p.high = Math.max(p.high, price);
+  // Profit lock: once the high is above entry, keep the stop 10% (lockTrail) under the high.
+  if (c.lockTrail > 0 && p.high > p.entry) {
+    const lock = p.high * (1 - c.lockTrail);
+    if (lock > p.stop) { p.stop = lock; p.locked = true; }
+  }
   if (price <= p.stop) {
-    close(p.tp1Done ? 'trail' : 'stop', p.tp1Done ? 'trailing stop' : 'stop-loss');
+    if (p.locked) close('lock', price >= p.entry ? 'profit lock' : 'profit lock (gain gone)');
+    else close(p.tp1Done ? 'trail' : 'stop', p.tp1Done ? 'trailing stop' : 'stop-loss');
     return p;
   }
   if (!p.tp1Done && price >= p.entry * (1 + c.tp1)) {
@@ -214,7 +222,10 @@ export function updatePosition(p, price, liq, nowMs, cfg = TRENCH_DEFAULTS) {
     close('tp2', 'take-profit 2');
     return p;
   }
-  if (p.tp1Done) p.stop = Math.max(p.stop, p.high * (1 - c.trail));
+  if (p.tp1Done) {
+    const t = p.high * (1 - c.trail);
+    if (t > p.stop) { p.stop = t; p.locked = false; }
+  }
   if (nowMs - p.openedMs >= c.maxHoldMin * 60000) close('time', 'time limit');
   return p;
 }
@@ -289,7 +300,7 @@ export const TRENCH_AGENTS = [
   { id: 'executor', name: 'Executor', icon: '⚡', team: 'Trade',
     job: 'The only agent that trades: places the paper buy (fee and slippage included).' },
   { id: 'exits', name: 'Exit Manager', icon: '🎯', team: 'Trade',
-    job: 'Sells half at take-profit 1, the rest at take-profit 2, and runs the stop, trailing stop and time limit.' },
+    job: 'Sells half at take-profit 1, the rest at take-profit 2, and runs the stop, profit lock, trailing stop and time limit.' },
   { id: 'alarm', name: 'Rug Alarm', icon: '🚨', team: 'Trade', switchable: true,
     job: 'Watches tokens we hold and sells early when a sell-off starts, before the crash finishes.' },
   { id: 'scribe', name: 'Scribe', icon: '📜', team: 'Log',
