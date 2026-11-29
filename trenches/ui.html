@@ -260,6 +260,8 @@ a { color: var(--cyan); }
       <button class="btn" id="reset" title="Reset the paper account">↺</button>
     </div>
     <p class="note" id="mode-note"></p>
+    <p class="note mono" id="health" aria-live="polite" style="font-size:11px"></p>
+    <button class="tog" id="wake" aria-pressed="false" hidden><i></i>Keep screen on while scanning</button>
   </section>
 
   <section class="panel span2" aria-label="Agent crew">
@@ -292,7 +294,7 @@ a { color: var(--cyan); }
 
   <footer class="foot span2">
     <p><strong>Paper trading only.</strong> No wallet is connected and nothing is ever bought or sold. Live data comes from GeckoTerminal (new pools, prices, buy/sell counts, mint and freeze status, trust score) and RugCheck.xyz (risk report and top holders, when it has one). Practice mode is a simulated trench with made-up tokens.</p>
-    <p>A rug sweep lowers some risks; it can’t see everything. Dev wallets split across many addresses, bundled snipers, coordinated dumps and honeypot tricks often pass basic checks. The agents are rule-based checks, not AI models. Paper fills include a 1% fee each way and slippage that grows with trade size against pool liquidity; real fills in the trenches are often worse. Public APIs are rate-limited, so prices update about every 30 seconds and fast rugs can happen between looks.</p>
+    <p>A rug sweep lowers some risks; it can’t see everything. Dev wallets split across many addresses, bundled snipers, coordinated dumps and honeypot tricks often pass basic checks. The agents are rule-based checks, not AI models. Paper fills include a 1% fee each way and slippage that grows with trade size against pool liquidity; real fills in the trenches are often worse. Public APIs are rate-limited (about 30 calls a minute), so held tokens update about every 10 seconds, waiting tokens every 20, and fast rugs can happen between looks. Keep the page open and in front: phones and browsers pause background tabs.</p>
   </footer>
 </div>
 <div id="sheet-root"></div>
@@ -359,7 +361,6 @@ a { color: var(--cyan); }
   let acct;
   let running = false, timer = null, lastScan = 0, sheetMint = null;
   const feed = new Map(); // mint -> { t, sweep, facts, state, reason, seenMs }
-  const factsCache = new Map();
   let sim = null, simNow = Date.now();
 
   function loadAcct() {
@@ -368,83 +369,156 @@ a { color: var(--cyan); }
   function saveAcct() { store.set('acct.' + mode, acct); }
   const now = () => (mode === 'practice' ? simNow : Date.now());
 
-  // ---------------- live data (GeckoTerminal + RugCheck), rate-limited ----------------
+  // ---------------- live data (GeckoTerminal + RugCheck), shared by priority ----------------
   const GT = 'https://api.geckoterminal.com/api/v2';
+  // GeckoTerminal publishes ~30 calls a minute, but shared connections get throttled sooner:
+  // start at 20, halve and pause 30s when told to slow down, creep back up while calls succeed.
+  const BUDGET_MAX = 26, BUDGET_MIN = 6;
+  let budget = 20, pauseUntil = 0, last429 = 0;
   let calls = [];
+  const health = { scan: 0, open: 0, waiting: 0, watch: 0, error: null, sweeps: 0, seen: 0 };
+  const lastRun = {};
+  let watchCursor = 0;
+  const usedLastMinute = () => { const t = Date.now(); calls = calls.filter((x) => t - x < 60000); return calls.length; };
   async function getJSON(url, opts) {
-    // stay under ~25 GeckoTerminal calls per minute
-    if (url.startsWith(GT)) {
-      const t = Date.now();
-      calls = calls.filter((x) => t - x < 60000);
-      if (calls.length >= 25) throw new Error('rate');
-      calls.push(t);
-    }
+    if (url.startsWith(GT)) calls.push(Date.now());
     const r = await fetch(url, { ...(opts || {}), signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined });
+    if (r.status === 429) throw new Error('rate limited');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }
-  async function liveFacts(t) {
-    if (factsCache.has(t.mint)) return factsCache.get(t.mint);
-    const f = { mintAuthority: null, freezeAuthority: null, top10: null, rugScore: null, rugRisks: null, gtScore: null };
+  async function liveFacts(t, prev) {
+    const f = prev ? { ...prev } : { mintAuthority: null, freezeAuthority: null, top10: null, rugScore: null, rugRisks: null, gtScore: null };
     try {
       const info = (await getJSON(`${GT}/networks/solana/tokens/${t.mint}/info`)).data.attributes;
-      const yn = (v) => (v === 'no' ? false : v === 'yes' ? true : v ? true : v === null ? null : null);
-      f.mintAuthority = yn(info.mint_authority);
-      f.freezeAuthority = yn(info.freeze_authority);
-      f.gtScore = typeof info.gt_score === 'number' ? info.gt_score : null;
+      const yn = (v) => (v === 'no' ? false : v === 'yes' ? true : v ? true : null);
+      f.mintAuthority = yn(info.mint_authority) ?? f.mintAuthority;
+      f.freezeAuthority = yn(info.freeze_authority) ?? f.freezeAuthority;
+      if (typeof info.gt_score === 'number') f.gtScore = info.gt_score;
       const dist = info.holders && info.holders.distribution_percentage;
       if (dist && dist.top_10 != null) f.top10 = Number(dist.top_10) / 100;
     } catch { /* leave unknown */ }
     try {
       const rc = await getJSON(`https://api.rugcheck.xyz/v1/tokens/${t.mint}/report`);
-      f.rugScore = typeof rc.score_normalised === 'number' ? rc.score_normalised : null;
-      f.rugRisks = Array.isArray(rc.risks) ? rc.risks.map((x) => ({ name: x.name, level: x.level })) : null;
+      if (typeof rc.score_normalised === 'number') f.rugScore = rc.score_normalised;
+      if (Array.isArray(rc.risks)) f.rugRisks = rc.risks.map((x) => ({ name: x.name, level: x.level }));
       if (f.mintAuthority == null && 'mintAuthority' in rc) f.mintAuthority = !!rc.mintAuthority;
       if (f.freezeAuthority == null && 'freezeAuthority' in rc) f.freezeAuthority = !!rc.freezeAuthority;
       const known = new Set(Object.keys(rc.knownAccounts || {}));
       const holders = (rc.topHolders || []).filter((h) => !known.has(h.owner) && !known.has(h.address));
-      if (holders.length) f.top10 = holders.slice(0, 10).reduce((s, h) => s + (h.pct || 0), 0) / 100;
+      if (holders.length) f.top10 = holders.slice(0, 10).reduce((sum, h) => sum + (h.pct || 0), 0) / 100;
     } catch { /* no report yet */ }
-    factsCache.set(t.mint, f);
     return f;
   }
-  async function liveScan() {
-    const d = await getJSON(`${GT}/networks/solana/new_pools?include=base_token,dex&page=1`);
-    const tokens = d.data.map((p) => parsePool(p, Date.now())).filter((t) => t.mint && t.price);
-    const fresh = [];
-    for (const t of tokens) {
+  const flowOf = (a) => ({ buys5m: (a.transactions && a.transactions.m5 && a.transactions.m5.buys) || 0, sells5m: (a.transactions && a.transactions.m5 && a.transactions.m5.sells) || 0 });
+  async function multi(pools) {
+    if (!pools.length) return [];
+    const d = await getJSON(`${GT}/networks/solana/pools/multi/${pools.slice(0, 30).join(',')}`);
+    return d.data || [];
+  }
+
+  // jobs, in priority order
+  async function jobOpen() {
+    const rows = await multi([...new Set(acct.open.map((p) => p.pool))]);
+    for (const row of rows) {
+      const a = row.attributes;
+      const p = acct.open.find((x) => x.pool === a.address);
+      if (p) applyPrice(p.mint, Number(a.base_token_price_usd), Number(a.reserve_in_usd), flowOf(a));
+    }
+    health.open = Date.now();
+  }
+  async function jobScan(page) {
+    const d = await getJSON(`${GT}/networks/solana/new_pools?include=base_token,dex&page=${page}`);
+    for (const t of d.data.map((p) => parsePool(p, Date.now())).filter((x) => x.mint && x.price)) {
       const old = feed.get(t.mint);
       if (old) old.t = t;
-      else fresh.push(t);
+      else { feed.set(t.mint, { t, sweep: null, facts: null, state: 'new', reason: 'scanning…', seenMs: Date.now() }); health.seen++; }
     }
-    for (const t of tokens) if (!feed.has(t.mint)) feed.set(t.mint, { t, sweep: null, facts: null, state: 'new', reason: 'scanning…', seenMs: Date.now() });
-    render(); // show new tokens right away
-    // rug-sweep lookups run in the background, in parallel, for tokens that could plausibly be bought
-    const candidates = [...feed.values()]
-      .filter((e) => (e.state === 'new' || e.state === 'waiting') && !e.facts && !e.pending)
-      .filter((e) => e.t.ageMin <= cfg.maxAgeMin && (e.t.liq || 0) >= cfg.minLiqUsd * 0.5)
-      .slice(0, 5);
-    for (const e of candidates) {
-      e.pending = true;
-      e.reason = 'rug sweep running…';
-      liveFacts(e.t).then((f) => { e.facts = f; e.pending = false; decide(); saveAcct(); render(); });
-    }
-    await livePrices();
-    return fresh.length;
+    health.scan = Date.now();
   }
-  async function livePrices() {
-    const pools = [...new Set([...acct.open.map((p) => p.pool), ...acct.watches.filter((w) => !w.outcome).map((w) => w.pool)])].slice(0, 30);
-    if (!pools.length) return;
-    const d = await getJSON(`${GT}/networks/solana/pools/multi/${pools.join(',')}`);
-    const byPool = new Map(d.data.map((p) => [p.attributes.address, p.attributes]));
-    for (const p of acct.open) {
-      const a = byPool.get(p.pool);
-      if (a) applyPrice(p.mint, Number(a.base_token_price_usd), Number(a.reserve_in_usd), { buys5m: (a.transactions && a.transactions.m5 && a.transactions.m5.buys) || 0, sells5m: (a.transactions && a.transactions.m5 && a.transactions.m5.sells) || 0 });
+  async function jobWaiting() {
+    // tokens still in play drop off the newest-pools page within minutes: refresh them directly
+    const list = [...feed.values()].filter((e) => e.state === 'new' || e.state === 'waiting').sort((a, b) => b.t.createdMs - a.t.createdMs);
+    for (const row of await multi(list.map((e) => e.t.pool))) {
+      const t = parsePool(row, Date.now());
+      const e = feed.get(t.mint);
+      if (e && t.price) e.t = t;
     }
-    for (const w of acct.watches) {
+    health.waiting = Date.now();
+  }
+  async function jobFacts() {
+    const e = needsFacts([...feed.values()], Date.now(), cfg)[0];
+    if (!e) return;
+    e.pending = true;
+    e.reason = e.facts ? 'rug sweep: re-checking missing data…' : 'rug sweep running…';
+    render();
+    try {
+      e.facts = await liveFacts(e.t, e.facts);
+      e.factsTries = (e.factsTries || 0) + 1;
+      e.factsMs = Date.now();
+      e.lastSig = null; // let the crew re-judge with the new data
+      health.sweeps++;
+    } finally {
+      e.pending = false;
+    }
+  }
+  async function jobWatch() {
+    const open = acct.watches.filter((w) => !w.outcome);
+    if (!open.length) return;
+    if (watchCursor >= open.length) watchCursor = 0;
+    const batch = open.slice(watchCursor, watchCursor + 30);
+    watchCursor += 30;
+    const byPool = new Map((await multi(batch.map((w) => w.pool))).map((row) => [row.attributes.address, row.attributes]));
+    for (const w of batch) {
       const a = byPool.get(w.pool);
-      if (a && !w.outcome) updateWatch(w, Number(a.base_token_price_usd), Date.now(), cfg);
+      if (a) updateWatch(w, Number(a.base_token_price_usd), Date.now(), cfg);
     }
+    health.watch = Date.now();
+  }
+  const JOBS = () => [
+    { id: 'open', every: 10000, ready: acct.open.length > 0, run: jobOpen },
+    { id: 'scan1', every: 30000, ready: true, run: () => jobScan(1) },
+    { id: 'waiting', every: 20000, ready: [...feed.values()].some((e) => e.state === 'new' || e.state === 'waiting'), run: jobWaiting },
+    { id: 'facts', every: 4000, ready: needsFacts([...feed.values()], Date.now(), cfg).length > 0, run: jobFacts },
+    { id: 'scan2', every: 60000, ready: true, run: () => jobScan(2) },
+    { id: 'watch', every: 15000, ready: acct.watches.some((w) => !w.outcome), run: jobWatch },
+  ];
+  let busy = false;
+  async function liveStep() {
+    if (busy) return;
+    const jobs = JOBS();
+    if (Date.now() < pauseUntil) { renderHealth(); return; }
+    const id = nextJob(jobs, lastRun, Date.now(), usedLastMinute(), Math.floor(budget));
+    if (!id) { renderHealth(); return; }
+    busy = true;
+    lastRun[id] = Date.now();
+    try {
+      await jobs.find((j) => j.id === id).run();
+      health.error = null;
+      if (Date.now() - last429 > 120000) budget = Math.min(BUDGET_MAX, budget + 0.25);
+      decide();
+      lastScan = Date.now();
+      saveAcct();
+    } catch (e) {
+      health.error = e.message === 'rate limited' ? `GeckoTerminal asked us to slow down: pausing 30s, then ${Math.max(BUDGET_MIN, Math.floor(budget / 2))} calls a minute` : `couldn't reach live data (${e.message || 'network error'})`;
+      if (e.message === 'rate limited') {
+        budget = Math.max(BUDGET_MIN, Math.floor(budget / 2));
+        last429 = Date.now();
+        pauseUntil = Date.now() + 30000;
+        lastRun[id] = Date.now(); // don't retry the same job straight away
+      }
+    } finally {
+      busy = false;
+    }
+    render();
+  }
+  const ago = (ms) => (ms ? `${Math.max(0, Math.round((Date.now() - ms) / 1000))}s` : '—');
+  function renderHealth() {
+    if (mode !== 'live') { $('health').textContent = ''; return; }
+    const paused = Date.now() < pauseUntil;
+    $('health').innerHTML = health.error
+      ? `<span style="color:var(--amber)">⚠ ${esc(health.error)}${paused ? ` (${Math.ceil((pauseUntil - Date.now()) / 1000)}s)` : ''}.${health.error.startsWith('GeckoTerminal') ? '' : ' Switch to Practice, or open Trench Radar from your own site.'}</span>`
+      : `new pools ${ago(health.scan)} ago · held tokens ${acct.open.length ? ago(health.open) + ' ago' : '—'} · waiting ${ago(health.waiting)} ago · API ${usedLastMinute()}/${Math.floor(budget)} a min · ${health.seen} tokens seen · ${health.sweeps} sweeps`;
   }
 
   // ---------------- practice data ----------------
@@ -499,6 +573,7 @@ a { color: var(--cyan); }
     for (const e of feed.values()) symbols[e.t.symbol] = (symbols[e.t.symbol] || 0) + 1;
     for (const e of feed.values()) {
       if (e.state !== 'new' && e.state !== 'waiting') continue;
+      e.t.ageMin = Math.max(0, (now() - e.t.createdMs) / 60000);
       if (!e.facts && mode === 'live') {
         if (e.t.ageMin > cfg.maxAgeMin || (e.t.liq || 0) < cfg.minLiqUsd * 0.5) {
           e.sweep = sweep(e.t, {}, cfg);
@@ -506,7 +581,7 @@ a { color: var(--cyan); }
           e.reason = e.t.ageMin > cfg.maxAgeMin ? 'too old for an early entry' : 'liquidity too thin to bother';
           continue;
         }
-        if (!e.pending) e.reason = 'queued for rug sweep';
+        if (!e.pending) e.reason = 'in line for a rug sweep';
         continue;
       }
       const run = runAgents(e.t, e.facts || {}, cfg, switches, { balance: acct.balance, openCount: acct.open.length, copycats: symbols[e.t.symbol] - 1 });
@@ -548,23 +623,23 @@ a { color: var(--cyan); }
   }
 
   // ---------------- loop ----------------
-  async function tick() {
-    try {
-      if (mode === 'practice') practiceScan();
-      else await liveScan();
-      decide();
-      lastScan = Date.now();
-      saveAcct();
-    } catch (e) {
-      if (mode === 'live') setNote('Live data unreachable from this page (' + (e.message || 'error') + '). Switch to Practice, or open Trench Radar from your own site.', true);
-    }
+  function tick() {
+    practiceScan();
+    decide();
+    lastScan = Date.now();
+    saveAcct();
     render();
   }
   function start() {
     running = true;
     clearInterval(timer);
-    tick();
-    timer = setInterval(tick, mode === 'practice' ? 1500 : 30000);
+    if (mode === 'practice') {
+      tick();
+      timer = setInterval(tick, 1500);
+    } else {
+      liveStep();
+      timer = setInterval(liveStep, 2500);
+    }
     render();
   }
   function stop() {
@@ -581,7 +656,7 @@ a { color: var(--cyan); }
     loadAcct();
     if (m === 'practice') { sim = createPractice(Math.floor(Math.random() * 1e9)); simNow = Date.now(); }
     setNote(m === 'live'
-      ? 'Live data: real new Solana pools from GeckoTerminal, checked every 30 seconds. Trades are paper only.'
+      ? 'Live data: real new Solana pools from GeckoTerminal. Held tokens refresh about every 10 seconds. Trades are paper only.'
       : 'Practice: a simulated trench, one minute per tick. Made-up tokens, made-up prices.');
     render();
   }
@@ -613,6 +688,7 @@ a { color: var(--cyan); }
     $('status').className = 'status' + (running ? ' on' : '');
     $('status').lastElementChild.textContent = running ? `SCANNING · ${Math.max(0, Math.round((Date.now() - lastScan) / 1000))}s` : 'PAUSED';
     $('go').textContent = running ? '❚❚ Pause' : '▶ Start scanning';
+    renderHealth();
     renderCrew();
     renderFeed();
     renderPositions();
@@ -820,7 +896,28 @@ a { color: var(--cyan); }
   document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { if (b.dataset.mode !== mode) setMode(b.dataset.mode); }));
   $('reset').onclick = () => { if ($('reset').dataset.armed) { acct = { balance: cfg.startBalance, open: [], closed: [], watches: [] }; saveAcct(); feed.clear(); delete $('reset').dataset.armed; $('reset').textContent = '↺'; render(); } else { $('reset').dataset.armed = '1'; $('reset').textContent = 'Reset?'; setTimeout(() => { delete $('reset').dataset.armed; $('reset').textContent = '↺'; }, 3000); } };
   $('defaults').onclick = () => { cfg = { ...TRENCH_DEFAULTS }; store.set('cfg', cfg); buildStrategy(); };
-  setInterval(() => { if (running) $('status').lastElementChild.textContent = `SCANNING · ${Math.max(0, Math.round((Date.now() - lastScan) / 1000))}s`; }, 1000);
+  setInterval(() => { if (running) { $('status').lastElementChild.textContent = `SCANNING · ${Math.max(0, Math.round((Date.now() - lastScan) / 1000))}s`; renderHealth(); } }, 1000);
+
+  // keep the phone awake while scanning: phones pause pages when the screen sleeps
+  let wakeLock = null, wantWake = store.get('wake', false);
+  async function applyWake() {
+    try {
+      if (wantWake && running && !document.hidden && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if ((!wantWake || !running) && wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch { /* refused: battery saver or not allowed here */ }
+  }
+  if ('wakeLock' in navigator) {
+    $('wake').hidden = false;
+    $('wake').setAttribute('aria-pressed', String(wantWake));
+    $('wake').onclick = () => { wantWake = !wantWake; store.set('wake', wantWake); $('wake').setAttribute('aria-pressed', String(wantWake)); applyWake(); };
+    document.addEventListener('visibilitychange', applyWake);
+    setInterval(applyWake, 5000);
+  }
 
   buildStrategy();
   // live data needs network access; inside sandboxed previews start in practice

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  needsFacts, nextJob,
   alarmExit, DEFAULT_AGENT_SWITCHES, rugAlarm, runAgents, sizeTrade, TRENCH_AGENTS,
   createPractice, entryDecision, markToMarket, openPosition, parsePool, practiceStep, practiceToken,
   scoreboard, slippage, sweep, TRENCH_DEFAULTS, updatePosition, updateWatch, watchToken,
@@ -201,5 +202,35 @@ describe('Rug Alarm', () => {
     expect(p.status).toBe('closed');
     expect(p.reason).toBe('rug alarm');
     expect(p.realized).toBeGreaterThan(15);
+  });
+});
+
+describe('live scheduler', () => {
+  const jobs = [
+    { id: 'open', every: 10000, ready: true },
+    { id: 'scan', every: 30000, ready: true },
+    { id: 'watch', every: 15000, ready: true },
+  ];
+  it('runs the highest-priority job that is due', () => {
+    expect(nextJob(jobs, {}, 100000, 0, 25)).toBe('open');
+    expect(nextJob(jobs, { open: 95000 }, 100000, 0, 25)).toBe('scan');
+    expect(nextJob(jobs, { open: 95000, scan: 90000 }, 100000, 0, 25)).toBe('watch');
+  });
+  it('skips jobs that are not ready and waits when the budget is spent', () => {
+    expect(nextJob([{ ...jobs[0], ready: false }, jobs[1]], {}, 100000, 0, 25)).toBe('scan');
+    expect(nextJob(jobs, {}, 100000, 25, 25)).toBeNull();
+  });
+  it('queues rug-sweep lookups youngest first, and retries when RugCheck had no report', () => {
+    const e = (over: object) => ({ state: 'new', pending: false, facts: null, t: token(), ...over });
+    const fresh = e({ t: token({ mint: 'A', createdMs: NOW - 60000 }) });
+    const older = e({ t: token({ mint: 'B', createdMs: NOW - 300000 }) });
+    const done = e({ facts: { ...clean }, factsMs: NOW - 10 * 60000 });
+    const missing = e({ facts: { ...clean, rugScore: null }, factsMs: NOW - 200000, factsTries: 1 });
+    const tooSoon = e({ facts: { ...clean, rugScore: null }, factsMs: NOW - 30000, factsTries: 1 });
+    const q = needsFacts([older, fresh, done, missing, tooSoon], NOW);
+    expect(q[0]).toBe(fresh);
+    expect(q).toContain(missing);
+    expect(q).not.toContain(done);
+    expect(q).not.toContain(tooSoon);
   });
 });

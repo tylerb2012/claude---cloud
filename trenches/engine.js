@@ -377,6 +377,39 @@ export function runAgents(t, facts, cfg = TRENCH_DEFAULTS, switches = DEFAULT_AG
 }
 
 /* ------------------------------------------------------------------ */
+/* Live data scheduler: shares a per-minute API budget by priority.     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Picks the next job to run. Jobs are in priority order: { id, every (ms), ready (bool) }.
+ * lastRun maps id → ms. A job runs when it is ready, due, and the budget has room.
+ * Returns the job id or null.
+ * @param {{ id: string, every: number, ready: boolean }[]} jobs
+ * @param {Record<string, number>} lastRun
+ */
+export function nextJob(jobs, lastRun, nowMs, usedLastMinute, budget) {
+  if (usedLastMinute >= budget) return null;
+  for (const j of jobs) {
+    if (!j.ready) continue;
+    if (nowMs - (lastRun[j.id] || 0) >= j.every) return j.id;
+  }
+  return null;
+}
+
+/**
+ * Which tokens still need a rug-sweep lookup: never looked up, or looked up while data was
+ * missing (no RugCheck report or holders) and due a retry. Youngest first.
+ */
+export function needsFacts(entries, nowMs, cfg = TRENCH_DEFAULTS, retryAfterMs = 150000, maxRetries = 2) {
+  const c = { ...TRENCH_DEFAULTS, ...cfg };
+  return entries
+    .filter((e) => (e.state === 'new' || e.state === 'waiting') && !e.pending)
+    .filter((e) => e.t.ageMin <= c.maxAgeMin && (e.t.liq || 0) >= c.minLiqUsd * 0.5)
+    .filter((e) => !e.facts || ((e.facts.rugScore == null || e.facts.top10 == null) && (e.factsTries || 0) < maxRetries && nowMs - (e.factsMs || 0) >= retryAfterMs))
+    .sort((a, b) => b.t.createdMs - a.t.createdMs);
+}
+
+/* ------------------------------------------------------------------ */
 /* Practice mode: a simulated trench for when live data is unreachable. */
 /* ------------------------------------------------------------------ */
 
