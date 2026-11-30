@@ -1,0 +1,405 @@
+{
+  "runAt": "2026-11-30",
+  "season": "holiday gifts, Cyber Monday week",
+  "ranBy": "first run done by hand in a Claude Code session (no API key in that container); later runs: npm run affiliate",
+  "log": [
+    {
+      "agent": "scout",
+      "text": "Searched 2026 trend sources. Strongest signal: Google's Holiday 100 (Nov 9, 2026), which publishes year-on-year search growth per item. Same-day Cyber Monday roundups list deals, not sales rankings, so they were not used for ranking."
+    },
+    {
+      "agent": "scout",
+      "text": "Amazon Movers & Shakers changes hourly and no November 2026 snapshot was found; re-check it on the next run."
+    },
+    {
+      "agent": "matcher",
+      "text": "Matched 12 picks to programs. Only two Amazon rates confirmed from Amazon's own table: Luxury Beauty 10%, All Other Categories 4%. Other rates are left blank until checked on each program's page."
+    },
+    {
+      "agent": "writer",
+      "text": "Wrote copy for 12 picks. No prices, no discounts, no claims of hands-on use."
+    },
+    {
+      "agent": "compliance",
+      "text": "Ran the copy rules on all 12 picks. FTC disclosure is on every page by template."
+    },
+    {
+      "agent": "publisher",
+      "text": "No affiliate IDs in affiliate/config.json yet, so every link is untagged and every pick shows 'needs ID'."
+    }
+  ],
+  "picks": [
+    {
+      "id": "face-sculpting-brush",
+      "name": "Lymphatic sculpting face brush",
+      "category": "Beauty",
+      "signal": {
+        "growthPct": 400,
+        "note": "searches up 400% year on year",
+        "source": "Google Holiday 100 2026 (via senoraera.com)",
+        "sourceUrl": "https://senoraera.com/google-holiday-100-2026"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "lymphatic sculpting face brush",
+          "ratePct": null,
+          "rateNote": "Beauty rate: check Amazon's table"
+        },
+        {
+          "program": "ulta",
+          "url": "https://www.ulta.com/search?search=sculpting%20brush",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "A face brush with a 400% search jump",
+        "why": "Searches for lymphatic sculpting face brushes rose 400% this year, according to Google's 2026 Holiday 100.",
+        "whoFor": "Skincare fans who like a self-care routine, and anyone who has seen these all over their feed.",
+        "checkFirst": "Bristle material and whether it's meant for dry or oiled skin. Read the brand's care instructions."
+      }
+    },
+    {
+      "id": "kitten-heel-sandals",
+      "name": "Kitten heel sandals",
+      "category": "Fashion",
+      "signal": {
+        "growthPct": 295,
+        "note": "searches up 295%",
+        "source": "Google Holiday 100 2026 (via senoraera.com)",
+        "sourceUrl": "https://senoraera.com/google-holiday-100-2026"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "kitten heel sandals women",
+          "ratePct": null,
+          "rateNote": "Fashion rate: check Amazon's table"
+        },
+        {
+          "program": "target",
+          "url": "https://www.target.com/s?searchTerm=kitten+heel+sandals",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "Kitten heels are back",
+        "why": "Kitten heel sandals were one of the fastest-rising searches on Google's 2026 gift list.",
+        "whoFor": "Someone who wants a dressy shoe that's easier to walk in than a tall heel. Good for holiday parties and winter getaways.",
+        "checkFirst": "Size charts and the return policy. Fit varies by brand, so a gift receipt helps."
+      }
+    },
+    {
+      "id": "bombas-saturday-slip-ons",
+      "name": "Bombas Saturday Slip-Ons",
+      "category": "Footwear",
+      "signal": {
+        "growthPct": 250,
+        "note": "searches for suede slip-ons up 250%",
+        "source": "Google Holiday 100 2026 (via CNN Underscored)",
+        "sourceUrl": "https://www.cnn.com/cnn-underscored/gifts/google-holiday-100-gifts-2026"
+      },
+      "offers": [
+        {
+          "program": "bombas",
+          "url": "https://bombas.com/",
+          "ratePct": null,
+          "rateNote": "brand program: check terms"
+        }
+      ],
+      "copy": {
+        "headline": "The suede slip-on Google singled out",
+        "why": "Google's 2026 list called out these slip-ons because searches for suede slip-ons rose 250% this year.",
+        "whoFor": "Anyone who lives in comfortable shoes and wants something that looks put together.",
+        "checkFirst": "Suede care, sizing, and whether they come in half sizes."
+      }
+    },
+    {
+      "id": "wooden-train-set",
+      "name": "Classic wooden toy train set",
+      "category": "Toys",
+      "signal": {
+        "growthPct": 240,
+        "note": "searches up 240%",
+        "source": "Google Holiday 100 2026 (via senoraera.com)",
+        "sourceUrl": "https://senoraera.com/google-holiday-100-2026"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "wooden toy train set",
+          "ratePct": null,
+          "rateNote": "Toys rate: check Amazon's table"
+        },
+        {
+          "program": "target",
+          "url": "https://www.target.com/s?searchTerm=wooden+train+set",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "A screen-free classic is trending again",
+        "why": "Searches for classic wooden train sets jumped 240% this year, according to Google's Holiday 100.",
+        "whoFor": "Toddlers and preschoolers, and parents looking for a toy that lasts for years.",
+        "checkFirst": "The age rating and small-parts warnings, and whether the track works with sets they already own."
+      }
+    },
+    {
+      "id": "electric-kettle",
+      "name": "Stainless steel electric kettle",
+      "category": "Kitchen",
+      "signal": {
+        "growthPct": 200,
+        "note": "searched 200% more than in past years",
+        "source": "Google Holiday 100 2026",
+        "sourceUrl": "https://www.google.com/shopping/holiday100"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "stainless steel electric kettle",
+          "ratePct": null,
+          "rateNote": "Kitchen rate: check Amazon's table"
+        },
+        {
+          "program": "target",
+          "url": "https://www.target.com/s?searchTerm=stainless+steel+electric+kettle",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        },
+        {
+          "program": "bestbuy",
+          "url": "https://www.bestbuy.com/site/searchpage.jsp?st=stainless+steel+electric+kettle",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "Why everyone wants a steel kettle this year",
+        "why": "Google says stainless steel kettles were searched 200% more this year than in years past.",
+        "whoFor": "Tea and pour-over coffee drinkers, and anyone replacing a plastic kettle.",
+        "checkFirst": "Whether the inside is fully steel, temperature presets if they brew tea, and auto shut-off."
+      }
+    },
+    {
+      "id": "instax-mini-13",
+      "name": "Fujifilm instax mini 13",
+      "category": "Electronics",
+      "signal": {
+        "growthPct": 190,
+        "note": "on Google's 2026 list; searches for 'instax holiday set' up 190%",
+        "source": "PhoneArena on Google Holiday 100 2026",
+        "sourceUrl": "https://www.phonearena.com/news/stuck-on-gifts-this-holiday-google-built-a-list-from-2026s-top-searches-fitbit-edge-included_id184969"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "Fujifilm instax mini 13",
+          "ratePct": null,
+          "rateNote": "Camera rate: check Amazon's table"
+        },
+        {
+          "program": "bestbuy",
+          "url": "https://www.bestbuy.com/site/searchpage.jsp?st=instax+mini+13",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        },
+        {
+          "program": "target",
+          "url": "https://www.target.com/s?searchTerm=instax+mini+13",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "The instant camera on Google's gift list",
+        "why": "The instax mini 13 made Google's 2026 Holiday 100, and searches for instax holiday sets rose 190%.",
+        "whoFor": "Teens, party hosts, and anyone who likes printed photos.",
+        "checkFirst": "Bundles with film are worth comparing, since film is the ongoing cost."
+      }
+    },
+    {
+      "id": "roller-skates",
+      "name": "Adjustable roller skates",
+      "category": "Toys & outdoors",
+      "signal": {
+        "growthPct": 180,
+        "note": "searches up 180%",
+        "source": "Google Holiday 100 2026 (via senoraera.com)",
+        "sourceUrl": "https://senoraera.com/google-holiday-100-2026"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "adjustable roller skates kids",
+          "ratePct": null,
+          "rateNote": "Sports rate: check Amazon's table"
+        },
+        {
+          "program": "target",
+          "url": "https://www.target.com/s?searchTerm=adjustable+roller+skates",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "Skates that grow with them",
+        "why": "Adjustable roller skates were up 180% in searches on Google's 2026 list.",
+        "whoFor": "Kids who are still growing. Adjustable sizing means they fit for more than one season.",
+        "checkFirst": "The size range, and add a helmet and pads to the gift."
+      }
+    },
+    {
+      "id": "cecred-edge-drops",
+      "name": "Cécred Restoring Hair & Edge Drops",
+      "category": "Beauty",
+      "signal": {
+        "growthPct": 160,
+        "note": "searches up 160%",
+        "source": "Google Holiday 100 2026 (via senoraera.com)",
+        "sourceUrl": "https://senoraera.com/google-holiday-100-2026"
+      },
+      "offers": [
+        {
+          "program": "ulta",
+          "url": "https://www.ulta.com/search?search=cecred",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "The haircare pick on Google's list",
+        "why": "Searches for Cécred's Restoring Hair & Edge Drops rose 160% this year, according to Google's Holiday 100.",
+        "whoFor": "Anyone who follows the Cécred line or is building a haircare routine.",
+        "checkFirst": "The ingredient list, for anyone with sensitivities."
+      }
+    },
+    {
+      "id": "perfume-gift-sets",
+      "name": "Perfume gift sets",
+      "category": "Luxury beauty",
+      "signal": {
+        "growthPct": 100,
+        "note": "the top searched gift set of 2026 (no growth % given; scored at 100)",
+        "source": "Google Holiday 100 2026",
+        "sourceUrl": "https://www.google.com/shopping/holiday100"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "luxury perfume gift set",
+          "ratePct": 10,
+          "rateNote": "Luxury Beauty 10% (Amazon's commission table)"
+        },
+        {
+          "program": "sephora",
+          "url": "https://www.sephora.com/search?keyword=perfume%20gift%20set",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        },
+        {
+          "program": "ulta",
+          "url": "https://www.ulta.com/search?search=perfume%20gift%20set",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "The most searched gift set of the year",
+        "why": "Google says perfume sets were the top searched gift set in 2026.",
+        "whoFor": "Easy for partners, parents and coworkers. Sets with minis let someone try several scents.",
+        "checkFirst": "Whether it's the full-size bottle or minis, and the return policy on opened fragrance."
+      }
+    },
+    {
+      "id": "always-pan-pro",
+      "name": "Our Place Titanium Always Pan Pro",
+      "category": "Kitchen",
+      "signal": {
+        "growthPct": 75,
+        "note": "searches up 75%",
+        "source": "Google Holiday 100 2026",
+        "sourceUrl": "https://www.google.com/shopping/holiday100"
+      },
+      "offers": [
+        {
+          "program": "ourplace",
+          "url": "https://fromourplace.com/",
+          "ratePct": null,
+          "rateNote": "brand program: check terms"
+        }
+      ],
+      "copy": {
+        "headline": "The pan people kept searching for",
+        "why": "Searches for the Titanium Always Pan Pro jumped 75% this year, according to Google.",
+        "whoFor": "Home cooks who want one pan that does most jobs.",
+        "checkFirst": "Size, whether it works on induction, and the care instructions for the coating."
+      }
+    },
+    {
+      "id": "fitbit-edge",
+      "name": "Fitbit Edge",
+      "category": "Electronics",
+      "signal": {
+        "growthPct": 60,
+        "note": "new tracker launched October 2026 and named on Google's list (no growth % given; scored at 60)",
+        "source": "PhoneArena",
+        "sourceUrl": "https://www.phonearena.com/news/stuck-on-gifts-this-holiday-google-built-a-list-from-2026s-top-searches-fitbit-edge-included_id184969"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "Fitbit Edge",
+          "ratePct": null,
+          "rateNote": "Electronics rate: check Amazon's table"
+        },
+        {
+          "program": "bestbuy",
+          "url": "https://www.bestbuy.com/site/searchpage.jsp?st=fitbit+edge",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "Google's new fitness tracker",
+        "why": "Fitbit Edge launched in October 2026 and is on Google's Holiday 100 list.",
+        "whoFor": "Someone starting a fitness habit who wants a tracker with a screen rather than a full smartwatch.",
+        "checkFirst": "Phone compatibility, battery life, and whether any features need a subscription."
+      }
+    },
+    {
+      "id": "pokemon-tcg-30th",
+      "name": "Pokémon TCG 30th anniversary products",
+      "category": "Toys & collectibles",
+      "signal": {
+        "growthPct": 50,
+        "note": "Pokémon's 30th anniversary in 2026 is driving card interest (no growth % given; scored at 50)",
+        "source": "Best Buy Canada trending kids' gifts",
+        "sourceUrl": "https://blog.bestbuy.ca/gift-ideas/trending-gifts-for-kids"
+      },
+      "offers": [
+        {
+          "program": "amazon",
+          "query": "Pokemon TCG 30th anniversary",
+          "ratePct": null,
+          "rateNote": "Toys rate: check Amazon's table"
+        },
+        {
+          "program": "target",
+          "url": "https://www.target.com/s?searchTerm=pokemon+30th+anniversary",
+          "ratePct": null,
+          "rateNote": "check program terms"
+        }
+      ],
+      "copy": {
+        "headline": "Pokémon turned 30 this year",
+        "why": "The 30th anniversary has pushed interest in Pokémon cards, according to Best Buy's trending kids' gifts.",
+        "whoFor": "Collectors and kids who play the card game.",
+        "checkFirst": "Buy from the retailer directly, not third-party sellers, to avoid inflated resale listings."
+      }
+    }
+  ]
+}

@@ -224,3 +224,26 @@ A GMGN-style paper trader for brand-new Solana tokens, served at `/trenches.html
 - Every setting is a slider in the Strategy panel and saved on the device. Engine tests: `tests/trenches.test.ts`.
 - **Live scheduler** (`nextJob()`, `needsFacts()`): one shared GeckoTerminal budget, by priority: held tokens every 10s, newest pools every 30s (page 2 every 60s), waiting tokens refreshed directly every 20s (they drop off the newest-pools list within minutes), one rug-sweep lookup at a time with up to two retries when RugCheck or holder data was missing, and rejected-token watches in rotation. The budget starts at 20 calls a minute, halves with a 30-second pause when GeckoTerminal answers 429, and creeps back up while calls succeed. A health line shows data age and the current budget. "Keep screen on" uses the Screen Wake Lock API where available.
 - Limits: public APIs are rate-limited, holder data is often missing for tokens a few minutes old, and split dev wallets, bundled snipers and coordinated dumps can pass basic checks.
+
+## Affiliate Desk
+
+A desk of agents that finds products whose demand is rising right now and publishes a picks page with your affiliate links on it. The desk is at `public/affiliate-desk.html` and the public page at `public/picks/index.html`.
+
+| Agent | Job |
+|---|---|
+| Trend Scout | searches the web for products with published evidence of rising demand (search growth, bestseller movers), with a source for each |
+| Program Matcher | finds which programs in `affiliate/config.json` sell each product. A commission rate is filled in only when the program's own page states it |
+| Copywriter | writes short copy: why it's trending, who it suits, what to check before buying |
+| Compliance Officer | a Claude review plus fixed rules (`affiliate/links.mjs`) that block claims of testing, prices, discounts, health claims and false urgency. Every page carries the FTC disclosure |
+| Publisher | tags every link with your IDs, ranks picks by trend × commission, builds both pages |
+
+```bash
+npm run affiliate          # full run with Claude (needs ANTHROPIC_API_KEY); --picks 12
+npm run build:affiliate    # rebuild the pages from affiliate/data/picks.json, e.g. after adding IDs
+```
+
+**To earn commission you must join the programs yourself.** They need your name, tax details and a payout account. Then put your Amazon Associates tag in `programs.amazon.tag`, and for network programs (Impact, Rakuten, CJ) paste a deep-link template containing `{url}` into `programs.<name>.template`. Until then every pick shows **needs ID** and links are untagged.
+
+**Traffic is the other half.** The page earns only if people visit it. The desk doesn't post to social media or forums for you. Share the page yourself, on accounts where you disclose the affiliate links.
+
+The first run (2026-11-30) was done by hand from Google's 2026 Holiday 100 search-growth figures, because the session that built the desk had no API key.

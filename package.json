@@ -13,9 +13,12 @@
     "build:desk": "node scripts/build-desk.mjs",
     "forward": "node forward/run.mjs",
     "lab-data": "node forward/build-lab-data.mjs",
-    "build:trenches": "node scripts/build-trenches.mjs"
+    "build:trenches": "node scripts/build-trenches.mjs",
+    "affiliate": "node affiliate/run.mjs",
+    "build:affiliate": "node affiliate/build-site.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
