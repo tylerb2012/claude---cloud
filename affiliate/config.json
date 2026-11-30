@@ -1,0 +1,49 @@
+{
+  "siteName": "Trending Picks",
+  "season": "holiday gifts, Cyber Monday week",
+  "picksPerRun": 12,
+  "programs": {
+    "amazon": {
+      "name": "Amazon Associates",
+      "kind": "amazon",
+      "tag": "",
+      "signup": "https://affiliate-program.amazon.com/"
+    },
+    "bestbuy": {
+      "name": "Best Buy affiliate program",
+      "kind": "template",
+      "template": "",
+      "signup": "https://www.bestbuy.com/site/misc/affiliate-program/pcmcat198500050002.c"
+    },
+    "target": {
+      "name": "Target Partners",
+      "kind": "template",
+      "template": "",
+      "signup": "https://partners.target.com/"
+    },
+    "sephora": {
+      "name": "Sephora affiliate program",
+      "kind": "template",
+      "template": "",
+      "signup": "https://www.sephora.com/beauty/affiliates"
+    },
+    "ulta": {
+      "name": "Ulta Beauty affiliate program",
+      "kind": "template",
+      "template": "",
+      "signup": "https://www.ulta.com/"
+    },
+    "bombas": {
+      "name": "Bombas affiliate program",
+      "kind": "template",
+      "template": "",
+      "signup": "https://bombas.com/"
+    },
+    "ourplace": {
+      "name": "Our Place affiliate program",
+      "kind": "template",
+      "template": "",
+      "signup": "https://fromourplace.com/"
+    }
+  }
+}
